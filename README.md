@@ -9,6 +9,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-brightgreen)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-purple)
+[![Release](https://img.shields.io/github/v/release/XanthanL/XianSong?label=Download&color=orange)](https://github.com/XanthanL/XianSong/releases/latest)
 
 [简体中文](#功能特性) | [English](#english)
 
@@ -37,6 +38,12 @@
 - **子书架分组**：自定义命名、长按拖动排序、书籍在书架间互斥归属
 - 长按**多选**：批量删除 / 批量移动（支持全选）
 - 中英双语界面
+
+## 下载安装
+
+前往 [Releases](https://github.com/XanthanL/XianSong/releases/latest) 下载最新 APK 直接安装（要求 Android 8.0+，仅支持 arm64 设备）。
+
+> 安装后如需高质量离线朗读，请参阅下方[语音包下载](#语音包下载)。
 
 ## 构建
 
@@ -111,6 +118,9 @@ the Free Software Foundation, either version 3 of the License, or
 - **Library**: device-wide auto scan & batch import with progress, SHA-256 deduplication, custom sub-shelves with drag-to-reorder, long-press multi-select for batch delete/move
 - **Reading**: paginated & scroll modes, swipe navigation across chapters, rich typography and theming options, custom shelf background
 - Fully bilingual UI (Simplified Chinese / English)
+
+### Download
+Grab the latest APK from [Releases](https://github.com/XanthanL/XianSong/releases/latest) (Android 8.0+, arm64 only).
 
 ### Build
 Android Studio with JDK 17, then `./gradlew assembleDebug`. The prebuilt sherpa-onnx AAR (Apache-2.0) is included under `app/libs/`.
