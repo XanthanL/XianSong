@@ -1,0 +1,44 @@
+# Built application files
+*.apk
+*.aab
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+build/
+
+# Gradle files
+.gradle/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+
+# Log Files
+*.log
+
+# Keystore files
+*.jks
+*.keystore
+keystore.properties
+keystore/
+
+# Local-only artifacts (voice models, scratch dirs)
+ttsmodel/
+.trash_model/
+Xan1/
+.kotlin/
+
+# External native build folder
+.externalNativeBuild
+.cxx/

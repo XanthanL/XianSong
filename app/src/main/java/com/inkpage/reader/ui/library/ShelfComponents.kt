@@ -1,0 +1,353 @@
+package com.inkpage.reader.ui.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.inkpage.reader.R
+import com.inkpage.reader.domain.model.Shelf
+import kotlin.math.abs
+
+/**
+ * 书架分组 chips 行：「全部」 + 各子书架 + 「＋」新建。
+ * 子书架 chip 长按后拖动可调整顺序（松手持久化）；
+ * 长按不拖动直接松手则弹出管理（改名 / 删除）对话框。
+ */
+@Composable
+fun ShelfChipsRow(
+    shelves: List<Shelf>,
+    currentShelfId: Long?,
+    onSelect: (Long?) -> Unit,
+    onCreate: () -> Unit,
+    onManage: (Shelf) -> Unit,
+    onReorder: (List<Long>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 拖拽过程中的本地顺序副本，松手后才回调持久化
+    val order = remember(shelves) { shelves.toMutableStateList() }
+    var draggingId by remember { mutableStateOf<Long?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val chipWidths = remember { mutableStateMapOf<Long, Float>() }
+    val spacingPx = with(LocalDensity.current) { CHIP_SPACING.toPx() }
+    val haptics = LocalHapticFeedback.current
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ShelfChip(
+            label = stringResource(R.string.shelf_all),
+            selected = currentShelfId == null,
+            onClick = { onSelect(null) },
+        )
+        order.forEach { shelf ->
+            key(shelf.id) {
+                val isDragging = draggingId == shelf.id
+                ShelfChip(
+                    label = shelf.name,
+                    selected = currentShelfId == shelf.id,
+                    onClick = { onSelect(shelf.id) },
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationX = if (isDragging) dragOffset else 0f
+                        }
+                        .onGloballyPositioned { chipWidths[shelf.id] = it.size.width.toFloat() }
+                        .pointerInput(shelf.id) {
+                            var totalDrag = 0f
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    totalDrag = 0f
+                                    draggingId = shelf.id
+                                    dragOffset = 0f
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    totalDrag += abs(amount.x) + abs(amount.y)
+                                    dragOffset += amount.x
+                                    // 越过邻居一半宽度即交换位置，并折算偏移量
+                                    while (true) {
+                                        val idx = order.indexOfFirst { it.id == shelf.id }
+                                        if (dragOffset > 0 && idx < order.lastIndex) {
+                                            val nextW = chipWidths[order[idx + 1].id] ?: break
+                                            if (dragOffset > nextW / 2 + spacingPx / 2) {
+                                                order.add(idx + 1, order.removeAt(idx))
+                                                dragOffset -= nextW + spacingPx
+                                            } else break
+                                        } else if (dragOffset < 0 && idx > 0) {
+                                            val prevW = chipWidths[order[idx - 1].id] ?: break
+                                            if (-dragOffset > prevW / 2 + spacingPx / 2) {
+                                                order.add(idx - 1, order.removeAt(idx))
+                                                dragOffset += prevW + spacingPx
+                                            } else break
+                                        } else break
+                                    }
+                                },
+                                onDragEnd = {
+                                    // 几乎没移动 = 长按管理；拖动过 = 持久化新顺序
+                                    if (totalDrag <= viewConfiguration.touchSlop) {
+                                        onManage(shelf)
+                                    } else {
+                                        onReorder(order.map { it.id })
+                                    }
+                                    draggingId = null
+                                    dragOffset = 0f
+                                },
+                                onDragCancel = {
+                                    draggingId = null
+                                    dragOffset = 0f
+                                },
+                            )
+                        },
+                )
+            }
+        }
+        // 新建子书架
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = stringResource(R.string.shelf_new),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onCreate)
+                .padding(6.dp)
+                .size(20.dp),
+        )
+    }
+}
+
+private val CHIP_SPACING = 8.dp
+
+/** 单个书架 chip。 */
+@Composable
+private fun ShelfChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(50)
+    val container = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+    } else {
+        Color.Transparent
+    }
+    val content = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = content,
+        modifier = modifier
+            .clip(shape)
+            .background(container, shape)
+            .border(
+                width = 1.dp,
+                color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+}
+
+/** 新建子书架对话框（名称预填默认名）。 */
+@Composable
+fun CreateShelfDialog(
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val defaultName = stringResource(R.string.shelf_default_name)
+    var name by remember { mutableStateOf(defaultName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.shelf_new)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.shelf_name_label)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name.ifBlank { defaultName }) }) {
+                Text(stringResource(R.string.shelf_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
+}
+
+/** 管理子书架对话框：改名 / 删除（删除不影响其中书籍）。 */
+@Composable
+fun ShelfManageDialog(
+    shelf: Shelf,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(shelf.id) { mutableStateOf(shelf.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(shelf.name) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.shelf_name_label)) },
+                    singleLine = true,
+                )
+                Text(
+                    text = stringResource(R.string.shelf_delete_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (name.isNotBlank()) onRename(name) },
+            ) { Text(stringResource(R.string.shelf_save)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) {
+                    Text(
+                        stringResource(R.string.common_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+            }
+        },
+    )
+}
+
+/** 「移动到」对话框：未分组 / 各子书架 / 新建书架并移入。 */
+@Composable
+fun MoveToShelfDialog(
+    shelves: List<Shelf>,
+    onMove: (shelfId: Long?, shelfName: String?) -> Unit,
+    onMoveToNewShelf: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var creating by remember { mutableStateOf(false) }
+    if (creating) {
+        CreateShelfDialog(
+            onConfirm = { onMoveToNewShelf(it) },
+            onDismiss = { creating = false },
+        )
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.move_to_shelf)) },
+        text = {
+            Column {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.move_out_of_shelf)) },
+                    leadingContent = { Icon(Icons.Filled.FolderOff, contentDescription = null) },
+                    modifier = Modifier.clickable(onClick = { onMove(null, null) }),
+                )
+                shelves.forEach { shelf ->
+                    ListItem(
+                        headlineContent = { Text(shelf.name) },
+                        leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        modifier = Modifier.clickable(onClick = { onMove(shelf.id, shelf.name) }),
+                    )
+                }
+                HorizontalDivider()
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.shelf_new)) },
+                    leadingContent = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    modifier = Modifier.clickable(onClick = { creating = true }),
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
+}
+
+/** 多选删除确认对话框。 */
+@Composable
+fun DeleteBooksDialog(
+    count: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.library_delete)) },
+        text = { Text(stringResource(R.string.library_delete_selected_confirm, count)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    stringResource(R.string.library_delete),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+        },
+    )
+}

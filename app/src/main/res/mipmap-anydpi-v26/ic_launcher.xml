@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 满幅插画作为背景层，系统按机型裁成圆形/圆角方形 -->
+    <background android:drawable="@drawable/ic_launcher_photo" />
+    <!-- 前景透明：插画本身即完整图标 -->
+    <foreground android:drawable="@android:color/transparent" />
+    <!-- Android 13+ 主题图标沿用书本线稿单色层 -->
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>

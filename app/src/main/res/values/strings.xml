@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">弦诵</string>
+
+    <!-- 通用 -->
+    <string name="common_back">返回</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_delete">删除</string>
+    <string name="common_remove">移除</string>
+    <string name="common_import">导入</string>
+    <string name="common_change">更换</string>
+    <string name="common_choose_image">选择图片</string>
+    <string name="common_system">系统</string>
+
+    <!-- 书架 -->
+    <string name="library_title">书架</string>
+    <string name="library_empty_title">书架空空如也</string>
+    <string name="library_empty_subtitle">点击右下角按钮，导入你的电子书</string>
+    <string name="library_import">导入书籍</string>
+    <string name="library_search_hint">搜索书名或作者</string>
+    <string name="library_delete">删除</string>
+    <string name="library_delete_confirm">确定从书架删除《%1$s》吗？</string>
+    <string name="library_import_failed">导入失败：不支持的文件或文件已损坏</string>
+    <string name="library_import_success">已导入 %1$d 本书</string>
+    <string name="library_toggle_layout">切换布局</string>
+    <string name="library_clear_search">清除</string>
+    <string name="library_deleted">已删除《%1$s》</string>
+    <string name="library_read_progress">已读 %1$d%%</string>
+    <string name="library_importing_progress">正在导入 %1$d/%2$d</string>
+    <string name="import_duplicate_skipped">跳过重复 %1$d 本</string>
+    <string name="library_import_fail_count">失败 %1$d 本</string>
+    <string name="library_selected_count">已选 %1$d</string>
+    <string name="library_select_all">全选</string>
+    <string name="library_move">移动</string>
+    <string name="library_exit_selection">退出多选</string>
+    <string name="library_delete_selected_confirm">确定删除选中的 %1$d 本书吗？</string>
+    <string name="library_books_deleted">已删除 %1$d 本书</string>
+    <string name="library_books_moved">已将 %1$d 本书移出分组</string>
+    <string name="library_books_moved_to">已将 %1$d 本书移入“%2$s”</string>
+
+    <!-- 子书架 -->
+    <string name="shelf_all">全部</string>
+    <string name="shelf_new">新建书架</string>
+    <string name="shelf_default_name">子书架</string>
+    <string name="shelf_name_label">书架名称</string>
+    <string name="shelf_save">保存</string>
+    <string name="shelf_delete_hint">删除书架不会删除其中的书籍，书籍将回到“全部”</string>
+    <string name="move_to_shelf">移动到</string>
+    <string name="move_out_of_shelf">未分组</string>
+
+    <!-- 导入书籍面板 -->
+    <string name="import_pick_file">从文件管理器选择</string>
+    <string name="import_scan_section">扫描手机中的电子书</string>
+    <string name="import_scan_permission_hint">需要授予存储访问权限，才能自动找到手机里的 EPUB / PDF 文件</string>
+    <string name="import_scan_grant">去授权</string>
+    <string name="import_scanning">正在扫描…</string>
+    <string name="import_scan_empty">未扫描到电子书文件</string>
+    <string name="import_scan_rescan">重新扫描</string>
+    <string name="import_selected">导入所选（%1$d）</string>
+
+    <!-- 阅读器 -->
+    <string name="reader_toc">目录</string>
+    <string name="reader_bookmarks">书签</string>
+    <string name="reader_add_bookmark">添加书签</string>
+    <string name="reader_bookmark_added">书签已添加</string>
+    <string name="reader_settings">阅读设置</string>
+    <string name="reader_tts_play">朗读</string>
+    <string name="reader_open_failed">无法打开该书籍</string>
+    <string name="reader_loading">正在打开…</string>
+    <string name="reader_back_to_library">返回书架</string>
+    <string name="reader_no_toc">本书没有目录</string>
+    <string name="reader_untitled_chapter">未命名章节</string>
+    <string name="reader_no_bookmarks">还没有书签，点击右上角图标添加</string>
+    <string name="reader_bookmark_progress">进度 %1$d%%</string>
+    <string name="reader_delete_bookmark">删除书签</string>
+    <string name="reader_bookmark_position">位置 %1$d%%</string>
+    <string name="reader_engine_error">语音引擎不可用：请到系统设置→无障碍/辅助功能→文字转语音，确认已安装并启用语音引擎</string>
+    <string name="reader_tts_pdf_unsupported">PDF 暂不支持语音朗读</string>
+    <string name="reader_tts_no_text">无法提取本书文本，暂不支持朗读</string>
+    <string name="bg_image_failed">背景图设置失败，请换一张图片试试</string>
+
+    <!-- 设置 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_theme">主题配色</string>
+    <string name="settings_font_size">字号</string>
+    <string name="settings_font_family">字体</string>
+    <string name="settings_line_height">行距</string>
+    <string name="settings_page_margins">页边距</string>
+    <string name="settings_brightness">亮度</string>
+    <string name="settings_scroll_mode">滚动模式</string>
+    <string name="settings_publisher_styles">出版商样式</string>
+    <string name="settings_language">界面语言</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_library_bg">书架背景</string>
+    <string name="settings_bg_shared_hint">背景图与阅读页共用同一张，任一处更换都会同步生效</string>
+    <string name="settings_bg_picture">背景图片</string>
+    <string name="settings_search_bar">书架搜索栏</string>
+    <string name="settings_search_bar_subtitle">在书架顶部显示书名/作者搜索框</string>
+    <string name="settings_letter_spacing">字间距</string>
+    <string name="settings_paragraph_spacing">段间距</string>
+    <string name="settings_justify">两端对齐</string>
+    <string name="settings_justify_subtitle">关闭后文字左对齐</string>
+    <string name="settings_scroll_mode_subtitle">开启后上下滚动阅读，关闭为左右翻页</string>
+    <string name="settings_publisher_styles_subtitle">保留出版商原始排版样式</string>
+    <string name="settings_keep_screen_on">阅读时屏幕常亮</string>
+    <string name="settings_tts_section">朗读</string>
+    <string name="settings_bg_dim">背景淡化</string>
+    <string name="settings_bg_preview">背景预览</string>
+    <string name="settings_brightness_follow_system">亮度跟随系统</string>
+    <string name="settings_bg_image">背景图</string>
+    <string name="settings_bg_image_alpha">背景浓度</string>
+
+    <!-- 字体族 / 书架背景模式 -->
+    <string name="font_sans_serif">无衬线</string>
+    <string name="font_serif">衬线</string>
+    <string name="font_system">系统默认</string>
+    <string name="bg_mode_image">自定义图片</string>
+    <string name="bg_mode_color">纯色</string>
+    <string name="bg_mode_theme">跟随主题</string>
+
+    <!-- TTS -->
+    <string name="tts_notification_channel">朗读播放</string>
+    <string name="tts_playing">正在朗读</string>
+    <string name="tts_speed">语速</string>
+    <string name="tts_pitch">音调</string>
+    <string name="tts_play_action">播放</string>
+    <string name="tts_pause">暂停</string>
+    <string name="tts_prev">上一句</string>
+    <string name="tts_next">下一句</string>
+    <string name="tts_stop">停止</string>
+    <string name="tts_neural">神经网络语音</string>
+    <string name="tts_neural_subtitle">导入语音包后启用高品质离线语音，关闭或未导入时使用系统语音引擎</string>
+    <string name="tts_voice_pack">语音包</string>
+    <string name="tts_voice_pack_installed">已导入 melo 语音包（中英混读，音质更佳）</string>
+    <string name="tts_voice_pack_hint">尚未导入语音包，导入 vits-melo-tts-zh_en.tar.bz2 后可启用高品质语音</string>
+    <string name="tts_importing">导入中…</string>
+    <string name="tts_import_success">语音包导入成功，下次朗读生效</string>
+    <string name="tts_import_failed">导入失败：%1$s</string>
+    <string name="tts_pack_deleted">语音包已删除，将使用系统语音</string>
+    <string name="voice_pack_no_model">压缩包内未找到 model.onnx，请确认选择的是 VITS 语音包</string>
+    <string name="voice_pack_missing_files">语音包缺少 lexicon.txt / tokens.txt</string>
+    <string name="voice_pack_cant_read">无法读取所选文件</string>
+    <string name="voice_pack_bad_path">压缩包含非法路径：%1$s</string>
+</resources>

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">弦诵</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_remove">Remove</string>
+    <string name="common_import">Import</string>
+    <string name="common_change">Change</string>
+    <string name="common_choose_image">Choose image</string>
+    <string name="common_system">System</string>
+
+    <!-- Library -->
+    <string name="library_title">Library</string>
+    <string name="library_empty_title">Your library is empty</string>
+    <string name="library_empty_subtitle">Tap the button below to import your ebooks</string>
+    <string name="library_import">Import books</string>
+    <string name="library_search_hint">Search title or author</string>
+    <string name="library_delete">Delete</string>
+    <string name="library_delete_confirm">Remove “%1$s” from your library?</string>
+    <string name="library_import_failed">Import failed: unsupported or corrupted file</string>
+    <string name="library_import_success">Imported %1$d book(s)</string>
+    <string name="library_toggle_layout">Toggle layout</string>
+    <string name="library_clear_search">Clear</string>
+    <string name="library_deleted">Removed “%1$s”</string>
+    <string name="library_read_progress">%1$d%% read</string>
+    <string name="library_importing_progress">Importing %1$d/%2$d</string>
+    <string name="import_duplicate_skipped">Skipped %1$d duplicate(s)</string>
+    <string name="library_import_fail_count">%1$d failed</string>
+    <string name="library_selected_count">%1$d selected</string>
+    <string name="library_select_all">Select all</string>
+    <string name="library_move">Move</string>
+    <string name="library_exit_selection">Exit selection</string>
+    <string name="library_delete_selected_confirm">Delete the %1$d selected book(s)?</string>
+    <string name="library_books_deleted">Deleted %1$d book(s)</string>
+    <string name="library_books_moved">Moved %1$d book(s) out of shelves</string>
+    <string name="library_books_moved_to">Moved %1$d book(s) to “%2$s”</string>
+
+    <!-- Sub-shelves -->
+    <string name="shelf_all">All</string>
+    <string name="shelf_new">New shelf</string>
+    <string name="shelf_default_name">Shelf</string>
+    <string name="shelf_name_label">Shelf name</string>
+    <string name="shelf_save">Save</string>
+    <string name="shelf_delete_hint">Deleting a shelf won’t delete its books; they return to “All”</string>
+    <string name="move_to_shelf">Move to</string>
+    <string name="move_out_of_shelf">No shelf</string>
+
+    <!-- Import sheet -->
+    <string name="import_pick_file">Choose from file manager</string>
+    <string name="import_scan_section">Scan device for ebooks</string>
+    <string name="import_scan_permission_hint">Storage access is needed to automatically find EPUB / PDF files on your device</string>
+    <string name="import_scan_grant">Grant access</string>
+    <string name="import_scanning">Scanning…</string>
+    <string name="import_scan_empty">No ebook files found</string>
+    <string name="import_scan_rescan">Rescan</string>
+    <string name="import_selected">Import selected (%1$d)</string>
+
+    <!-- Reader -->
+    <string name="reader_toc">Contents</string>
+    <string name="reader_bookmarks">Bookmarks</string>
+    <string name="reader_add_bookmark">Add bookmark</string>
+    <string name="reader_bookmark_added">Bookmark added</string>
+    <string name="reader_settings">Reading settings</string>
+    <string name="reader_tts_play">Read aloud</string>
+    <string name="reader_open_failed">Couldn’t open this book</string>
+    <string name="reader_loading">Opening…</string>
+    <string name="reader_back_to_library">Back to library</string>
+    <string name="reader_no_toc">This book has no table of contents</string>
+    <string name="reader_untitled_chapter">Untitled chapter</string>
+    <string name="reader_no_bookmarks">No bookmarks yet — tap the icon at the top right to add one</string>
+    <string name="reader_bookmark_progress">Progress %1$d%%</string>
+    <string name="reader_delete_bookmark">Delete bookmark</string>
+    <string name="reader_bookmark_position">Position %1$d%%</string>
+    <string name="reader_engine_error">Speech engine unavailable: open system Settings → Accessibility → Text-to-speech and make sure an engine is installed and enabled</string>
+    <string name="reader_tts_pdf_unsupported">Read-aloud is not supported for PDF yet</string>
+    <string name="reader_tts_no_text">Couldn’t extract text from this book; read-aloud unavailable</string>
+    <string name="bg_image_failed">Failed to set the background image, please try another one</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_font_size">Font size</string>
+    <string name="settings_font_family">Font</string>
+    <string name="settings_line_height">Line spacing</string>
+    <string name="settings_page_margins">Page margins</string>
+    <string name="settings_brightness">Brightness</string>
+    <string name="settings_scroll_mode">Scroll mode</string>
+    <string name="settings_publisher_styles">Publisher styles</string>
+    <string name="settings_language">App language</string>
+    <string name="settings_language_system">System</string>
+    <string name="settings_library_bg">Library background</string>
+    <string name="settings_bg_shared_hint">The background picture is shared with the reader; changing it in either place applies to both</string>
+    <string name="settings_bg_picture">Background picture</string>
+    <string name="settings_search_bar">Library search bar</string>
+    <string name="settings_search_bar_subtitle">Show a title/author search box at the top of the library</string>
+    <string name="settings_letter_spacing">Letter spacing</string>
+    <string name="settings_paragraph_spacing">Paragraph spacing</string>
+    <string name="settings_justify">Justify text</string>
+    <string name="settings_justify_subtitle">When off, text is left-aligned</string>
+    <string name="settings_scroll_mode_subtitle">Scroll vertically when on; flip pages when off</string>
+    <string name="settings_publisher_styles_subtitle">Keep the publisher’s original layout styles</string>
+    <string name="settings_keep_screen_on">Keep screen on while reading</string>
+    <string name="settings_tts_section">Read aloud</string>
+    <string name="settings_bg_dim">Background dim</string>
+    <string name="settings_bg_preview">Background preview</string>
+    <string name="settings_brightness_follow_system">Follow system brightness</string>
+    <string name="settings_bg_image">Background image</string>
+    <string name="settings_bg_image_alpha">Background opacity</string>
+
+    <!-- Font families / library background modes -->
+    <string name="font_sans_serif">Sans-serif</string>
+    <string name="font_serif">Serif</string>
+    <string name="font_system">System default</string>
+    <string name="bg_mode_image">Custom image</string>
+    <string name="bg_mode_color">Solid color</string>
+    <string name="bg_mode_theme">Match theme</string>
+
+    <!-- TTS -->
+    <string name="tts_notification_channel">Read-aloud playback</string>
+    <string name="tts_playing">Reading aloud</string>
+    <string name="tts_speed">Speed</string>
+    <string name="tts_pitch">Pitch</string>
+    <string name="tts_play_action">Play</string>
+    <string name="tts_pause">Pause</string>
+    <string name="tts_prev">Previous sentence</string>
+    <string name="tts_next">Next sentence</string>
+    <string name="tts_stop">Stop</string>
+    <string name="tts_neural">Neural voice</string>
+    <string name="tts_neural_subtitle">High-quality offline voice after importing a voice pack; the system TTS engine is used when off or not imported</string>
+    <string name="tts_voice_pack">Voice pack</string>
+    <string name="tts_voice_pack_installed">melo voice pack installed (Chinese-English, better quality)</string>
+    <string name="tts_voice_pack_hint">No voice pack yet; import vits-melo-tts-zh_en.tar.bz2 to enable the high-quality voice</string>
+    <string name="tts_importing">Importing…</string>
+    <string name="tts_import_success">Voice pack imported; takes effect on next read-aloud</string>
+    <string name="tts_import_failed">Import failed: %1$s</string>
+    <string name="tts_pack_deleted">Voice pack deleted; the system voice will be used</string>
+    <string name="voice_pack_no_model">model.onnx not found in the archive; make sure you picked a VITS voice pack</string>
+    <string name="voice_pack_missing_files">Voice pack is missing lexicon.txt / tokens.txt</string>
+    <string name="voice_pack_cant_read">Couldn’t read the selected file</string>
+    <string name="voice_pack_bad_path">Archive contains an illegal path: %1$s</string>
+</resources>
