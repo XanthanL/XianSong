@@ -19,17 +19,13 @@
 
 ## 应用预览
 
-<!-- 截图就位后解开下方注释（图片放入 docs/screenshots/，文件名对应）：
 <div align="center">
 
-| 书架 | 阅读 | 朗读 | 主题 |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/shelf.png" width="200"/> | <img src="docs/screenshots/reader.png" width="200"/> | <img src="docs/screenshots/tts.png" width="200"/> | <img src="docs/screenshots/themes.png" width="200"/> |
+| 书架 | 阅读 | 主题配色 | 导入 | 设置 |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/shelf.jpg" width="160"/> | <img src="docs/screenshots/reader.jpg" width="160"/> | <img src="docs/screenshots/themes.jpg" width="160"/> | <img src="docs/screenshots/import.jpg" width="160"/> | <img src="docs/screenshots/settings.jpg" width="160"/> |
 
 </div>
--->
-
-> 📷 截图整理中，敬请期待。
 
 ## 功能特性
 
@@ -43,7 +39,7 @@
 - 基于 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的**神经网络离线语音合成**，无需联网、不上传任何数据
 - 支持导入外部 VITS 语音包（如 `vits-melo-tts-zh_en`，中英混读）
 - 系统 TTS 自动兜底
-- 朗读句子**高亮跟随**，**双击任意句子跳转朗读**
+- 朗读句子**高亮跟随**，朗读中可自由滑动翻看上下文，一键回到朗读位置
 - 通知栏媒体控制（前台服务），后台持续朗读
 
 ### 📚 书架管理
@@ -128,7 +124,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 ### Features
 - **Formats**: EPUB / PDF / TXT (TXT auto-converted to EPUB with GBK/UTF-8 detection and chapter recognition)
-- **Offline neural TTS** powered by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) — import external VITS voice packs (e.g. `vits-melo-tts-zh_en` for mixed Chinese/English), sentence highlighting follows the narration, **double-tap any sentence to jump the narration there**; falls back to system TTS
+- **Offline neural TTS** powered by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) — import external VITS voice packs (e.g. `vits-melo-tts-zh_en` for mixed Chinese/English), sentence highlighting follows the narration while you scroll freely; falls back to system TTS
 - **Library**: device-wide auto scan & batch import with progress, SHA-256 deduplication, custom sub-shelves with drag-to-reorder, long-press multi-select for batch delete/move
 - **Reading**: paginated & scroll modes, swipe navigation across chapters, rich typography and theming options, custom shelf background
 - Fully bilingual UI (Simplified Chinese / English)

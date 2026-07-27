@@ -33,11 +33,12 @@ local.properties
 keystore.properties
 keystore/
 
-# Local-only artifacts (voice models, scratch dirs)
+# Local-only artifacts (voice models, scratch dirs, raw screenshots)
 ttsmodel/
 .trash_model/
 Xan1/
 .kotlin/
+展示/
 
 # External native build folder
 .externalNativeBuild
