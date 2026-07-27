@@ -35,9 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -97,6 +99,7 @@ fun ReaderScreen(
     val preferences by viewModel.readerPreferences.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
+    val ttsFollowEnabled by viewModel.ttsFollowEnabled.collectAsStateWithLifecycle()
 
     var toolbarVisible by rememberSaveable { mutableStateOf(true) }
     var activeSheet by remember { mutableStateOf(ReaderSheet.NONE) }
@@ -200,8 +203,10 @@ fun ReaderScreen(
                     preferences = preferences,
                     commands = viewModel.commands,
                     ttsHighlight = viewModel.ttsHighlight,
+                    ttsFollowEnabled = viewModel.ttsFollowEnabled,
                     ttsActive = ttsState.active,
                     onTtsTapText = viewModel::onTtsContentTapped,
+                    onTtsUserBrowse = viewModel::onTtsUserBrowse,
                     onLocatorChanged = { locator ->
                         viewModel.onLocatorChanged(locator)
                         locator.locations.totalProgression?.let { progress = it.toFloat() }
@@ -265,16 +270,37 @@ fun ReaderScreen(
                     }
                 }
 
-                // 底部：朗读激活时显示播放条，否则显示工具栏
+                // 底部：朗读激活时显示播放条（手动翻看时叠加“回到朗读位置”按钮），否则显示工具栏
                 if (ttsState.active) {
-                    TtsPlaybackBar(
-                        state = ttsState,
-                        onPlayPause = viewModel::ttsPlayPause,
-                        onPrevious = viewModel::ttsPrevious,
-                        onNext = viewModel::ttsNext,
-                        onStop = viewModel::ttsStop,
+                    Column(
                         modifier = Modifier.align(Alignment.BottomCenter),
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AnimatedVisibility(
+                            visible = !ttsFollowEnabled,
+                            enter = fadeIn() + slideInVertically { it / 2 },
+                            exit = fadeOut() + slideOutVertically { it / 2 },
+                        ) {
+                            FilledTonalButton(
+                                onClick = viewModel::resumeTtsFollow,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.MyLocation,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                )
+                                Text(stringResource(R.string.tts_back_to_position))
+                            }
+                        }
+                        TtsPlaybackBar(
+                            state = ttsState,
+                            onPlayPause = viewModel::ttsPlayPause,
+                            onPrevious = viewModel::ttsPrevious,
+                            onNext = viewModel::ttsNext,
+                            onStop = viewModel::ttsStop,
+                        )
+                    }
                 } else {
                     AnimatedVisibility(
                         visible = toolbarVisible,

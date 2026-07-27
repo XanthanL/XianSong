@@ -152,6 +152,10 @@ class ReaderViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** 朗读画面跟随开关：用户朗读中手动翻看时暂停跟随，恢复后画面回到当前句。 */
+    private val _ttsFollowEnabled = MutableStateFlow(true)
+    val ttsFollowEnabled: StateFlow<Boolean> = _ttsFollowEnabled.asStateFlow()
+
     init {
         loadBook()
         // TTS 偏好变化时实时应用到播放中的引擎
@@ -264,15 +268,38 @@ class ReaderViewModel @Inject constructor(
                 ?: state.book.progress.toDouble()
             val startIndex = startIndexFor(currentLocator, progress)
             val ttsPrefs = preferencesRepository.ttsPreferences.firstOrNull() ?: TtsPreferences()
+            _ttsFollowEnabled.value = true
             ttsPlayer.start(state.book.title, ttsSentences.map { it.text }, startIndex, ttsPrefs)
             TtsService.start(appContext)
         }
     }
 
     fun ttsPlayPause() = ttsPlayer.playPause()
-    fun ttsNext() = ttsPlayer.next()
-    fun ttsPrevious() = ttsPlayer.previous()
-    fun ttsStop() = ttsPlayer.stop()
+
+    fun ttsNext() {
+        _ttsFollowEnabled.value = true
+        ttsPlayer.next()
+    }
+
+    fun ttsPrevious() {
+        _ttsFollowEnabled.value = true
+        ttsPlayer.previous()
+    }
+
+    fun ttsStop() {
+        _ttsFollowEnabled.value = true
+        ttsPlayer.stop()
+    }
+
+    /** 朗读中用户手动拖动页面：暂停画面跟随，让用户自由翻看上下文。 */
+    fun onTtsUserBrowse() {
+        if (ttsPlayer.state.value.active) _ttsFollowEnabled.value = false
+    }
+
+    /** 恢复画面跟随并回到当前朗读句。 */
+    fun resumeTtsFollow() {
+        _ttsFollowEnabled.value = true
+    }
 
     /**
      * 朗读模式下点按正文：用点中段落的文本和字符偏移反查句子，命中则切换朗读位置。
@@ -292,6 +319,7 @@ class ReaderViewModel @Inject constructor(
             .takeIf { it >= 0 }
             ?: findSentenceAt(text, offset, chapterFile = null)
         if (best < 0) return false
+        _ttsFollowEnabled.value = true
         ttsPlayer.seekTo(best)
         return true
     }

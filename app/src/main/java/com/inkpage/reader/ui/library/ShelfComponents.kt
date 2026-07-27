@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -48,8 +49,66 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.inkpage.reader.R
+import com.inkpage.reader.domain.model.LibraryBackgroundMode
+import com.inkpage.reader.domain.model.ReaderPreferences
 import com.inkpage.reader.domain.model.Shelf
+import com.inkpage.reader.ui.theme.LibraryGradientPresets
 import kotlin.math.abs
+
+/** 书架 chips 的自适应配色：保证在自定义图片/纯色背景上不被背景“糊”掉。 */
+data class ShelfChipColors(
+    val content: Color,
+    val border: Color,
+    val container: Color,
+    val selectedContent: Color,
+    val selectedContainer: Color,
+)
+
+/**
+ * 按书架背景模式计算 chips 配色（与导入 FAB 同一自适应策略）：
+ * - 图片背景：半透明玻璃底 + 主题前景，任意图上都可读
+ * - 纯色/渐变背景：按背景亮度取深/浅反色前景
+ * - 跟随主题：保持原有主题色盘
+ */
+@Composable
+fun shelfChipColors(prefs: ReaderPreferences): ShelfChipColors {
+    val scheme = MaterialTheme.colorScheme
+    return when {
+        prefs.libraryBackgroundMode == LibraryBackgroundMode.IMAGE &&
+            prefs.backgroundImagePath.isNotBlank() -> ShelfChipColors(
+            content = scheme.onBackground,
+            border = scheme.onBackground.copy(alpha = 0.30f),
+            container = scheme.background.copy(alpha = 0.30f),
+            selectedContent = scheme.primary,
+            selectedContainer = scheme.background.copy(alpha = 0.62f),
+        )
+
+        prefs.libraryBackgroundMode == LibraryBackgroundMode.COLOR -> {
+            val gradient = LibraryGradientPresets[prefs.libraryBackgroundColor]
+            val bright = if (gradient != null) {
+                gradient.map { Color(it).luminance() }.average() > 0.5
+            } else {
+                Color(prefs.libraryBackgroundColor).luminance() > 0.5f
+            }
+            val content = if (bright) Color(0xFF1B1B18) else Color(0xFFF5F3EC)
+            ShelfChipColors(
+                content = content.copy(alpha = 0.85f),
+                border = content.copy(alpha = 0.35f),
+                container = Color.Transparent,
+                selectedContent = content,
+                selectedContainer = content.copy(alpha = 0.16f),
+            )
+        }
+
+        else -> ShelfChipColors(
+            content = scheme.onSurfaceVariant,
+            border = scheme.outlineVariant,
+            container = Color.Transparent,
+            selectedContent = scheme.primary,
+            selectedContainer = scheme.primary.copy(alpha = 0.14f),
+        )
+    }
+}
 
 /**
  * 书架分组 chips 行：「全部」 + 各子书架 + 「＋」新建。
@@ -60,6 +119,7 @@ import kotlin.math.abs
 fun ShelfChipsRow(
     shelves: List<Shelf>,
     currentShelfId: Long?,
+    colors: ShelfChipColors,
     onSelect: (Long?) -> Unit,
     onCreate: () -> Unit,
     onManage: (Shelf) -> Unit,
@@ -85,6 +145,7 @@ fun ShelfChipsRow(
         ShelfChip(
             label = stringResource(R.string.shelf_all),
             selected = currentShelfId == null,
+            colors = colors,
             onClick = { onSelect(null) },
         )
         order.forEach { shelf ->
@@ -93,6 +154,7 @@ fun ShelfChipsRow(
                 ShelfChip(
                     label = shelf.name,
                     selected = currentShelfId == shelf.id,
+                    colors = colors,
                     onClick = { onSelect(shelf.id) },
                     modifier = Modifier
                         .zIndex(if (isDragging) 1f else 0f)
@@ -154,7 +216,7 @@ fun ShelfChipsRow(
         Icon(
             imageVector = Icons.Filled.Add,
             contentDescription = stringResource(R.string.shelf_new),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = colors.content,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .clickable(onClick = onCreate)
@@ -166,35 +228,26 @@ fun ShelfChipsRow(
 
 private val CHIP_SPACING = 8.dp
 
-/** 单个书架 chip。 */
+/** 单个书架 chip（配色由 [ShelfChipColors] 随背景自适应）。 */
 @Composable
 private fun ShelfChip(
     label: String,
     selected: Boolean,
+    colors: ShelfChipColors,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(50)
-    val container = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-    } else {
-        Color.Transparent
-    }
-    val content = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
     Text(
         text = label,
         style = MaterialTheme.typography.labelLarge,
-        color = content,
+        color = if (selected) colors.selectedContent else colors.content,
         modifier = modifier
             .clip(shape)
-            .background(container, shape)
+            .background(if (selected) colors.selectedContainer else colors.container, shape)
             .border(
                 width = 1.dp,
-                color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+                color = if (selected) Color.Transparent else colors.border,
                 shape = shape,
             )
             .clickable(onClick = onClick)

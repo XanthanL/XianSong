@@ -19,12 +19,10 @@
     <string name="library_import">Import books</string>
     <string name="library_search_hint">Search title or author</string>
     <string name="library_delete">Delete</string>
-    <string name="library_delete_confirm">Remove “%1$s” from your library?</string>
     <string name="library_import_failed">Import failed: unsupported or corrupted file</string>
     <string name="library_import_success">Imported %1$d book(s)</string>
     <string name="library_toggle_layout">Toggle layout</string>
     <string name="library_clear_search">Clear</string>
-    <string name="library_deleted">Removed “%1$s”</string>
     <string name="library_read_progress">%1$d%% read</string>
     <string name="library_importing_progress">Importing %1$d/%2$d</string>
     <string name="import_duplicate_skipped">Skipped %1$d duplicate(s)</string>
@@ -128,6 +126,7 @@
     <string name="tts_prev">Previous sentence</string>
     <string name="tts_next">Next sentence</string>
     <string name="tts_stop">Stop</string>
+    <string name="tts_back_to_position">Back to narration</string>
     <string name="tts_neural">Neural voice</string>
     <string name="tts_neural_subtitle">High-quality offline voice after importing a voice pack; the system TTS engine is used when off or not imported</string>
     <string name="tts_voice_pack">Voice pack</string>

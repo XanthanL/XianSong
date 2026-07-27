@@ -209,6 +209,7 @@ fun LibraryScreen(
                         ShelfChipsRow(
                             shelves = uiState.shelves,
                             currentShelfId = uiState.currentShelfId,
+                            colors = shelfChipColors(prefs),
                             onSelect = viewModel::selectShelf,
                             onCreate = { showCreateShelf = true },
                             onManage = { shelfToManage = it },

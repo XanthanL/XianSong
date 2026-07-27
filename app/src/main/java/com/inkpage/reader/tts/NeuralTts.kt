@@ -3,6 +3,7 @@ package com.inkpage.reader.tts
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Process
 import android.os.SystemClock
 import com.inkpage.reader.di.IoDispatcher
 import com.k2fsa.sherpa.onnx.OfflineTts
@@ -20,6 +21,9 @@ import javax.inject.Singleton
 
 /** AudioTrack 单次写入的采样数（约 0.2 秒 @22050Hz，写间隙检查协程取消） */
 private const val WRITE_CHUNK = 4096
+
+/** 一句话的合成结果（float PCM）。 */
+class NeuralAudio(val samples: FloatArray, val sampleRate: Int)
 
 /**
  * 基于 sherpa-onnx VITS 的神经网络离线语音引擎。
@@ -42,19 +46,32 @@ class NeuralTts @Inject constructor(
     private val engineLock = Any()
 
     /**
-     * 合成并播放一句话，播完返回 true；引擎不可用或合成失败返回 false。
-     * 协程取消时立即停止发声。
+     * 合成一句话，返回 PCM；引擎不可用或合成失败返回 null。
+     * 纯符号等无声内容返回空采样（播放时直接跳过）。
      */
-    suspend fun speak(text: String, speed: Float): Boolean = withContext(io) {
-        val audio = synchronized(engineLock) {
-            val tts = obtainEngineLocked() ?: return@withContext false
-            runCatching { tts.generate(text, 0, speed.coerceIn(0.25f, 3f)) }
-                .onFailure { Timber.e(it, "神经语音合成失败") }
-                .getOrNull()
-        } ?: return@withContext false
-        // 纯符号等无声内容视为已读完
-        if (audio.samples.isEmpty()) return@withContext true
-        play(audio.samples, audio.sampleRate)
+    suspend fun synthesize(text: String, speed: Float): NeuralAudio? = withContext(io) {
+        synchronized(engineLock) {
+            // 降到后台优先级再建引擎/推理：ONNX 工作线程继承创建线程的优先级，
+            // 预取期间推理几乎全程运行，不降级会饱和 CPU 饿死主线程
+            //（WebView 滚动需要每个 touchmove 同步往返主线程，首当其冲被卡死）
+            val tid = Process.myTid()
+            val oldPriority = Process.getThreadPriority(tid)
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                val tts = obtainEngineLocked() ?: return@withContext null
+                runCatching { tts.generate(text, 0, speed.coerceIn(0.25f, 3f)) }
+                    .onFailure { Timber.e(it, "神经语音合成失败") }
+                    .getOrNull()
+            } finally {
+                Process.setThreadPriority(tid, oldPriority)
+            }
+        }?.let { NeuralAudio(it.samples, it.sampleRate) }
+    }
+
+    /** 播放合成结果，播完（含尾音）返回 true；协程取消时立即停止发声。 */
+    suspend fun play(audio: NeuralAudio): Boolean {
+        if (audio.samples.isEmpty()) return true
+        return play(audio.samples, audio.sampleRate)
     }
 
     /** 释放引擎（停止朗读后省内存；语音包变化后也需调用以重建）。 */
@@ -83,8 +100,9 @@ class NeuralTts @Inject constructor(
     private fun createEngine(): OfflineTts {
         val dir = voicePackManager.meloDir
         val dict = File(dir, "dict")
-        // 数字/日期等文本规整规则，包内有哪个用哪个
-        val fsts = listOf("phone.fst", "date.fst", "number.fst", "new_heteronym.fst")
+        // 数字/日期等文本规整规则，包内有哪个用哪个。
+        // 注意：new_heteronym.fst 不在官方 melo 示例的规则链里，误挂会干扰注音导致吐字异常
+        val fsts = listOf("date.fst", "number.fst", "phone.fst")
             .map { File(dir, it) }
             .filter { it.isFile }
             .joinToString(",") { it.absolutePath }
@@ -99,6 +117,8 @@ class NeuralTts @Inject constructor(
                         tokens = File(dir, "tokens.txt").absolutePath,
                         dictDir = if (dict.isDirectory) dict.absolutePath else "",
                     ),
+                    // 2 线程够用：预取管线已能掩盖合成耗时，
+                    // 线程给多会饱和 CPU 导致阅读界面滚动/选择卡死
                     numThreads = 2,
                 ),
                 ruleFsts = fsts,

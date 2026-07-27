@@ -19,12 +19,10 @@
     <string name="library_import">导入书籍</string>
     <string name="library_search_hint">搜索书名或作者</string>
     <string name="library_delete">删除</string>
-    <string name="library_delete_confirm">确定从书架删除《%1$s》吗？</string>
     <string name="library_import_failed">导入失败：不支持的文件或文件已损坏</string>
     <string name="library_import_success">已导入 %1$d 本书</string>
     <string name="library_toggle_layout">切换布局</string>
     <string name="library_clear_search">清除</string>
-    <string name="library_deleted">已删除《%1$s》</string>
     <string name="library_read_progress">已读 %1$d%%</string>
     <string name="library_importing_progress">正在导入 %1$d/%2$d</string>
     <string name="import_duplicate_skipped">跳过重复 %1$d 本</string>
@@ -128,6 +126,7 @@
     <string name="tts_prev">上一句</string>
     <string name="tts_next">下一句</string>
     <string name="tts_stop">停止</string>
+    <string name="tts_back_to_position">回到朗读位置</string>
     <string name="tts_neural">神经网络语音</string>
     <string name="tts_neural_subtitle">导入语音包后启用高品质离线语音，关闭或未导入时使用系统语音引擎</string>
     <string name="tts_voice_pack">语音包</string>

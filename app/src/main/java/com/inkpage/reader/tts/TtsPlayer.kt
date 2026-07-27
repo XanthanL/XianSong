@@ -10,7 +10,9 @@ import com.inkpage.reader.domain.model.TtsPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,29 +162,52 @@ class TtsPlayer @Inject constructor(
         }
     }
 
-    /** 神经语音连续朗读：一句播完推进下一句，失败则回退系统引擎。 */
+    /**
+     * 神经语音连续朗读：播放当前句的同时后台预合成下一句，
+     * 消除句间等待；失败则回退系统引擎。
+     */
     private suspend fun CoroutineScope.neuralLoop() {
+        // 首句同步合成（无可掩盖的播放时段）
+        var pending: Deferred<NeuralAudio?> =
+            async(ioDispatcher) { neuralTts.synthesize(sentences[index], prefs.speed) }
         while (isActive && _state.value.playing) {
-            val sentence = sentences.getOrNull(index) ?: return
-            val ok = neuralTts.speak(sentence, prefs.speed)
+            val audio = pending.await()
             if (!isActive) return
-            if (!ok) {
+            if (audio == null) {
                 Timber.w("神经语音引擎不可用，回退系统语音")
                 neuralFailed = true
                 ensureEngine { speakSystemCurrent() }
                 return
             }
-            if (!_state.value.playing) return
-            if (index >= sentences.lastIndex) {
+            // 播当前句前先挂起下一句的合成（引擎内部串行，不会与播放争抢 CPU 到卡顿）
+            val nextIndex = index + 1
+            val next: Deferred<NeuralAudio?>? = sentences.getOrNull(nextIndex)?.let {
+                async(ioDispatcher) { neuralTts.synthesize(it, prefs.speed) }
+            }
+            val ok = neuralTts.play(audio)
+            if (!isActive) return
+            if (!ok) {
+                next?.cancel()
+                Timber.w("神经语音播放失败，回退系统语音")
+                neuralFailed = true
+                ensureEngine { speakSystemCurrent() }
+                return
+            }
+            if (!_state.value.playing) {
+                next?.cancel()
+                return
+            }
+            if (next == null) {
                 // 全书读完
                 _state.value = _state.value.copy(playing = false)
                 return
             }
-            index++
+            index = nextIndex
             _state.value = _state.value.copy(
                 currentIndex = index,
                 currentSentence = sentences[index],
             )
+            pending = next
         }
     }
 

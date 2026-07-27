@@ -6,8 +6,10 @@ import android.content.ContextWrapper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -84,8 +86,10 @@ fun ReaderNavigatorHost(
     preferences: ReaderPreferences,
     commands: SharedFlow<ReaderCommand>,
     ttsHighlight: StateFlow<Locator?>,
+    ttsFollowEnabled: StateFlow<Boolean>,
     ttsActive: Boolean,
     onTtsTapText: (text: String, offset: Int, href: String?) -> Boolean,
+    onTtsUserBrowse: () -> Unit,
     onLocatorChanged: (Locator) -> Unit,
     onCenterTap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -116,10 +120,44 @@ fun ReaderNavigatorHost(
         }
     }
 
+    // 朗读中手动翻看的检测开关与回调（供下方视图工厂的触摸观察者读取最新值）
+    val ttsBrowseDetectEnabled by rememberUpdatedState(ttsActive)
+    val latestTtsUserBrowse by rememberUpdatedState(onTtsUserBrowse)
+
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            FragmentContainerView(ctx).apply { id = containerId }
+            // 外层容器被动观察触摸（不拦截不消费）：朗读中拖动超过阈值视为“用户在翻看”，暂停画面跟随
+            object : FrameLayout(ctx) {
+                private val touchSlop = ViewConfiguration.get(ctx).scaledTouchSlop
+                private var downX = 0f
+                private var downY = 0f
+
+                override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            downX = ev.x
+                            downY = ev.y
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (ttsBrowseDetectEnabled &&
+                                (abs(ev.x - downX) > touchSlop || abs(ev.y - downY) > touchSlop)
+                            ) {
+                                latestTtsUserBrowse()
+                            }
+                        }
+                    }
+                    return super.dispatchTouchEvent(ev)
+                }
+            }.apply {
+                addView(
+                    FragmentContainerView(ctx).apply { id = containerId },
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+            }
         },
     )
 
@@ -221,26 +259,28 @@ fun ReaderNavigatorHost(
         })
     }
 
-    // 朗读跟随：高亮当前句并把画面移到所在位置；停止朗读时清除高亮
+    // 朗读跟随：高亮当前句；仅在跟随开启时把画面移到所在位置，
+    // 用户手动翻看时只更新高亮不抢画面；停止朗读时清除高亮
     LaunchedEffect(navigatorFragment) {
         val epub = navigatorFragment as? EpubNavigatorFragment ?: return@LaunchedEffect
-        ttsHighlight.collect { locator ->
-            if (locator == null) {
-                epub.applyDecorations(emptyList(), group = TTS_DECORATION_GROUP)
-            } else {
-                epub.applyDecorations(
-                    listOf(
-                        Decoration(
-                            id = "tts_current_sentence",
-                            locator = locator,
-                            style = Decoration.Style.Highlight(tint = TTS_HIGHLIGHT_TINT),
-                        )
-                    ),
-                    group = TTS_DECORATION_GROUP,
-                )
-                epub.go(locator, animated = true)
+        combine(ttsHighlight, ttsFollowEnabled) { locator, follow -> locator to follow }
+            .collect { (locator, follow) ->
+                if (locator == null) {
+                    epub.applyDecorations(emptyList(), group = TTS_DECORATION_GROUP)
+                } else {
+                    epub.applyDecorations(
+                        listOf(
+                            Decoration(
+                                id = "tts_current_sentence",
+                                locator = locator,
+                                style = Decoration.Style.Highlight(tint = TTS_HIGHLIGHT_TINT),
+                            )
+                        ),
+                        group = TTS_DECORATION_GROUP,
+                    )
+                    if (follow) epub.go(locator, animated = true)
+                }
             }
-        }
     }
 
     // 上报当前定位（保存进度）
