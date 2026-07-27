@@ -11,9 +11,6 @@
 -keep class com.shockwave.pdfium.** { *; }
 -dontwarn com.shockwave.pdfium.**
 
-# Kotlinx serialization / coroutines
--keepclassmembers class kotlinx.** { *; }
-
 # Room
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 

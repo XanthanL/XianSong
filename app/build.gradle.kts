@@ -65,6 +65,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Readium 3.x 的 AAR 元数据强制要求开启（其内部使用 java.time 等需脱糖 API）
         isCoreLibraryDesugaringEnabled = true
     }
 
@@ -80,6 +81,14 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        jniLibs {
+            // 体积优化：sherpa-onnx AAR 附带的 C/C++ 调用方接口库（约 4.7MB），
+            // Kotlin 端仅加载 libsherpa-onnx-jni.so（其依赖只有 onnxruntime 与系统库）
+            excludes += listOf(
+                "lib/**/libsherpa-onnx-c-api.so",
+                "lib/**/libsherpa-onnx-cxx-api.so",
+            )
         }
     }
 }
@@ -139,7 +148,7 @@ dependencies {
     // Logging
     implementation(libs.timber)
 
-    // Desugaring (java.time etc. on API < 26 safety)
+    // Desugaring（Readium AAR 强制要求；R8 会裁掉未使用部分）
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.2")
 
     // Test
