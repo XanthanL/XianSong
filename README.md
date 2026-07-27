@@ -11,11 +11,25 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-purple)
 [![Release](https://img.shields.io/github/v/release/XanthanL/XianSong?label=Download&color=orange)](https://github.com/XanthanL/XianSong/releases/latest)
 
-[简体中文](#功能特性) | [English](#english)
+[简体中文](#应用预览) | [English](#english)
 
 </div>
 
 ---
+
+## 应用预览
+
+<!-- 截图就位后解开下方注释（图片放入 docs/screenshots/，文件名对应）：
+<div align="center">
+
+| 书架 | 阅读 | 朗读 | 主题 |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/shelf.png" width="200"/> | <img src="docs/screenshots/reader.png" width="200"/> | <img src="docs/screenshots/tts.png" width="200"/> | <img src="docs/screenshots/themes.png" width="200"/> |
+
+</div>
+-->
+
+> 📷 截图整理中，敬请期待。
 
 ## 功能特性
 
