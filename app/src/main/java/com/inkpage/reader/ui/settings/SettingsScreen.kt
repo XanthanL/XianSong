@@ -90,8 +90,8 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        // 大幅向左滑动返回首页（与首页右滑进入设置对称）
-        modifier = Modifier.swipeToNavigate(onSwipeLeft = onBack),
+        // 大幅向右滑动返回首页（与首页左滑进入设置对称）
+        modifier = Modifier.swipeToNavigate(onSwipeRight = onBack),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(

@@ -135,8 +135,8 @@ fun LibraryScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            // 大幅向右滑动进入设置页
-            .swipeToNavigate(onSwipeRight = onOpenSettings),
+            // 大幅向左滑动进入设置页（与前进转场“新页从右滑入”方向连贯）
+            .swipeToNavigate(onSwipeLeft = onOpenSettings),
     ) {
         // 背景层：自定义图 / 纯色 / 跟随主题
         LibraryBackgroundLayer(prefs = prefs)

@@ -10,8 +10,8 @@ import androidx.compose.ui.unit.dp
  * 页面级横滑导航手势：累计一次手势内的水平位移，松手时超过阈值才触发，
  * 避免与列表纵向滚动、滑杆等子组件的手势冲突（子组件消费掉的事件不会传到这里）。
  *
- * @param onSwipeRight 向右滑动超过阈值时回调（如 首页 → 设置页）
- * @param onSwipeLeft 向左滑动超过阈值时回调（如 设置页 → 返回首页）
+ * @param onSwipeRight 向右滑动超过阈值时回调（如 设置页 → 返回首页）
+ * @param onSwipeLeft 向左滑动超过阈值时回调（如 首页 → 设置页）
  * @param threshold 触发阈值，默认 140dp，保证是“较大幅度”的滑动
  */
 fun Modifier.swipeToNavigate(
