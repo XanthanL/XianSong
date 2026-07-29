@@ -130,14 +130,18 @@
     <string name="tts_neural">神经网络语音</string>
     <string name="tts_neural_subtitle">导入语音包后启用高品质离线语音，关闭或未导入时使用系统语音引擎</string>
     <string name="tts_voice_pack">语音包</string>
-    <string name="tts_voice_pack_installed">已导入 melo 语音包（中英混读，音质更佳）</string>
-    <string name="tts_voice_pack_hint">尚未导入语音包，导入 vits-melo-tts-zh_en.tar.bz2 后可启用高品质语音</string>
+    <string name="tts_pack_type_vits">VITS（中英混读）</string>
+    <string name="tts_pack_type_matcha">Matcha（中文，韵律自然）</string>
+    <string name="tts_pack_type_kokoro">Kokoro（多音色）</string>
+    <string name="tts_voice_pack_hint">尚未导入语音包，支持 sherpa-onnx 的 melo / Matcha / Kokoro 语音包（.tar.bz2），可导入多个并切换</string>
+    <string name="tts_need_vocoder">Matcha 语音包还差声码器：请再点导入，选择单独下载的 vocos-22khz-univ.onnx</string>
+    <string name="tts_speaker_id">Kokoro 音色编号</string>
     <string name="tts_importing">导入中…</string>
     <string name="tts_import_success">语音包导入成功，下次朗读生效</string>
     <string name="tts_import_failed">导入失败：%1$s</string>
     <string name="tts_pack_deleted">语音包已删除，将使用系统语音</string>
-    <string name="voice_pack_no_model">压缩包内未找到 model.onnx，请确认选择的是 VITS 语音包</string>
-    <string name="voice_pack_missing_files">语音包缺少 lexicon.txt / tokens.txt</string>
+    <string name="voice_pack_no_model">压缩包内未找到 tokens.txt，请确认选择的是 sherpa-onnx 语音包</string>
+    <string name="voice_pack_unsupported">无法识别的语音包：支持 VITS / Matcha / Kokoro 家族；声码器 .onnx 需在导入 Matcha 包之后单独导入</string>
     <string name="voice_pack_cant_read">无法读取所选文件</string>
     <string name="voice_pack_bad_path">压缩包含非法路径：%1$s</string>
 </resources>

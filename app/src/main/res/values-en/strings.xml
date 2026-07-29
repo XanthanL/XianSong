@@ -130,14 +130,18 @@
     <string name="tts_neural">Neural voice</string>
     <string name="tts_neural_subtitle">High-quality offline voice after importing a voice pack; the system TTS engine is used when off or not imported</string>
     <string name="tts_voice_pack">Voice pack</string>
-    <string name="tts_voice_pack_installed">melo voice pack installed (Chinese-English, better quality)</string>
-    <string name="tts_voice_pack_hint">No voice pack yet; import vits-melo-tts-zh_en.tar.bz2 to enable the high-quality voice</string>
+    <string name="tts_pack_type_vits">VITS (Chinese-English)</string>
+    <string name="tts_pack_type_matcha">Matcha (Chinese, natural prosody)</string>
+    <string name="tts_pack_type_kokoro">Kokoro (multi-voice)</string>
+    <string name="tts_voice_pack_hint">No voice pack yet; sherpa-onnx melo / Matcha / Kokoro packs (.tar.bz2) are supported, multiple packs can be imported and switched</string>
+    <string name="tts_need_vocoder">The Matcha pack still needs a vocoder: tap Import again and pick the separately downloaded vocos-22khz-univ.onnx</string>
+    <string name="tts_speaker_id">Kokoro speaker ID</string>
     <string name="tts_importing">Importing…</string>
     <string name="tts_import_success">Voice pack imported; takes effect on next read-aloud</string>
     <string name="tts_import_failed">Import failed: %1$s</string>
     <string name="tts_pack_deleted">Voice pack deleted; the system voice will be used</string>
-    <string name="voice_pack_no_model">model.onnx not found in the archive; make sure you picked a VITS voice pack</string>
-    <string name="voice_pack_missing_files">Voice pack is missing lexicon.txt / tokens.txt</string>
+    <string name="voice_pack_no_model">tokens.txt not found in the archive; make sure you picked a sherpa-onnx voice pack</string>
+    <string name="voice_pack_unsupported">Unrecognized voice pack: VITS / Matcha / Kokoro families are supported; a vocoder .onnx must be imported after the Matcha pack</string>
     <string name="voice_pack_cant_read">Couldn’t read the selected file</string>
     <string name="voice_pack_bad_path">Archive contains an illegal path: %1$s</string>
 </resources>

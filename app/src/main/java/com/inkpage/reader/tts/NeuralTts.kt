@@ -8,6 +8,8 @@ import android.os.SystemClock
 import com.inkpage.reader.di.IoDispatcher
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsMatchaModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,13 +24,19 @@ import javax.inject.Singleton
 /** AudioTrack 单次写入的采样数（约 0.2 秒 @22050Hz，写间隙检查协程取消） */
 private const val WRITE_CHUNK = 4096
 
+/**
+ * 推理线程数。2 线程够用：预取管线已能掩盖合成耗时，
+ * 线程给多会饱和 CPU 导致阅读界面滚动/选择卡死。
+ */
+private const val NUM_THREADS = 2
+
 /** 一句话的合成结果（float PCM）。 */
 class NeuralAudio(val samples: FloatArray, val sampleRate: Int)
 
 /**
- * 基于 sherpa-onnx VITS 的神经网络离线语音引擎。
+ * 基于 sherpa-onnx 的神经网络离线语音引擎，支持 VITS / Matcha / Kokoro 三类语音包。
  *
- * 仅在已导入 melo 语音包（中英混读）时可用；
+ * 仅在已导入语音包时可用；
  * 未导入或引擎初始化失败时由 [TtsPlayer] 回退系统 TTS。
  *
  * 引擎懒加载（首次合成约 1~3 秒），[release] 后自动重新加载。
@@ -48,8 +56,9 @@ class NeuralTts @Inject constructor(
     /**
      * 合成一句话，返回 PCM；引擎不可用或合成失败返回 null。
      * 纯符号等无声内容返回空采样（播放时直接跳过）。
+     * [speakerId] 为多音色包（Kokoro）的音色编号，超出范围时收拢到合法区间。
      */
-    suspend fun synthesize(text: String, speed: Float): NeuralAudio? = withContext(io) {
+    suspend fun synthesize(text: String, speed: Float, speakerId: Int = 0): NeuralAudio? = withContext(io) {
         synchronized(engineLock) {
             // 降到后台优先级再建引擎/推理：ONNX 工作线程继承创建线程的优先级，
             // 预取期间推理几乎全程运行，不降级会饱和 CPU 饿死主线程
@@ -59,7 +68,8 @@ class NeuralTts @Inject constructor(
             try {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 val tts = obtainEngineLocked() ?: return@withContext null
-                runCatching { tts.generate(text, 0, speed.coerceIn(0.25f, 3f)) }
+                val sid = speakerId.coerceIn(0, (tts.numSpeakers() - 1).coerceAtLeast(0))
+                runCatching { tts.generate(text, sid, speed.coerceIn(0.25f, 3f)) }
                     .onFailure { Timber.e(it, "神经语音合成失败") }
                     .getOrNull()
             } finally {
@@ -87,8 +97,8 @@ class NeuralTts @Inject constructor(
         engine?.let { return it }
         if (initFailed) return null
         // 未导入语音包时直接交给系统 TTS，不标记失败（导入后无需重启即可用）
-        if (!voicePackManager.isMeloInstalled()) return null
-        return runCatching { createEngine() }
+        val pack = voicePackManager.detect() ?: return null
+        return runCatching { createEngine(pack) }
             .onFailure {
                 Timber.e(it, "神经语音引擎初始化失败")
                 initFailed = true
@@ -97,33 +107,56 @@ class NeuralTts @Inject constructor(
             ?.also { engine = it }
     }
 
-    private fun createEngine(): OfflineTts {
-        val dir = voicePackManager.meloDir
+    private fun createEngine(pack: VoicePackInfo): OfflineTts {
+        val dir = pack.dir
         val dict = File(dir, "dict")
-        // 数字/日期等文本规整规则，包内有哪个用哪个。
+        val dictDir = if (dict.isDirectory) dict.absolutePath else ""
+        // 数字/日期等文本规整规则，包内有哪个用哪个（kokoro 中文包为 *-zh.fst 命名）。
         // 注意：new_heteronym.fst 不在官方 melo 示例的规则链里，误挂会干扰注音导致吐字异常
-        val fsts = listOf("date.fst", "number.fst", "phone.fst")
+        val fsts = listOf("date.fst", "number.fst", "phone.fst", "date-zh.fst", "number-zh.fst", "phone-zh.fst")
             .map { File(dir, it) }
             .filter { it.isFile }
             .joinToString(",") { it.absolutePath }
-        Timber.i("神经语音：加载已导入的 melo 语音包")
-        return OfflineTts(
-            null,
-            OfflineTtsConfig(
-                model = OfflineTtsModelConfig(
-                    vits = OfflineTtsVitsModelConfig(
-                        model = File(dir, "model.onnx").absolutePath,
-                        lexicon = File(dir, "lexicon.txt").absolutePath,
-                        tokens = File(dir, "tokens.txt").absolutePath,
-                        dictDir = if (dict.isDirectory) dict.absolutePath else "",
-                    ),
-                    // 2 线程够用：预取管线已能掩盖合成耗时，
-                    // 线程给多会饱和 CPU 导致阅读界面滚动/选择卡死
-                    numThreads = 2,
+        Timber.i("神经语音：加载语音包，家族=%s", pack.type)
+        val modelConfig = when (pack.type) {
+            VoicePackType.VITS -> OfflineTtsModelConfig(
+                vits = OfflineTtsVitsModelConfig(
+                    model = requireNotNull(pack.model).absolutePath,
+                    lexicon = File(dir, "lexicon.txt").absolutePath,
+                    tokens = File(dir, "tokens.txt").absolutePath,
+                    dictDir = dictDir,
                 ),
-                ruleFsts = fsts,
-            ),
-        )
+                numThreads = NUM_THREADS,
+            )
+            VoicePackType.MATCHA -> OfflineTtsModelConfig(
+                matcha = OfflineTtsMatchaModelConfig(
+                    acousticModel = requireNotNull(pack.acousticModel).absolutePath,
+                    vocoder = requireNotNull(pack.vocoder).absolutePath,
+                    lexicon = File(dir, "lexicon.txt").absolutePath,
+                    tokens = File(dir, "tokens.txt").absolutePath,
+                    dictDir = dictDir,
+                ),
+                numThreads = NUM_THREADS,
+            )
+            VoicePackType.KOKORO -> OfflineTtsModelConfig(
+                kokoro = OfflineTtsKokoroModelConfig(
+                    // int8 量化包的模型名为 model.int8.onnx，以识别结果为准
+                    model = requireNotNull(pack.model).absolutePath,
+                    voices = File(dir, "voices.bin").absolutePath,
+                    tokens = File(dir, "tokens.txt").absolutePath,
+                    // 多语言包带多个 lexicon（如 lexicon-zh.txt / lexicon-us-en.txt），逗号拼接
+                    lexicon = dir.listFiles { f ->
+                        f.isFile && f.name.startsWith("lexicon") && f.extension.equals("txt", true)
+                    }?.sortedBy { it.name }?.joinToString(",") { it.absolutePath }.orEmpty(),
+                    // 英文发音依赖 espeak-ng 数据目录
+                    dataDir = File(dir, "espeak-ng-data")
+                        .let { if (it.isDirectory) it.absolutePath else "" },
+                    dictDir = dictDir,
+                ),
+                numThreads = NUM_THREADS,
+            )
+        }
+        return OfflineTts(null, OfflineTtsConfig(model = modelConfig, ruleFsts = fsts))
     }
 
     /** 用 AudioTrack 流式播放 float PCM，播完（含尾音）才返回。 */

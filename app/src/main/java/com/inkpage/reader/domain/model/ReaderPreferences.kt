@@ -94,4 +94,6 @@ data class TtsPreferences(
     val languageTag: String = "",
     /** 使用神经网络语音（sherpa-onnx VITS，需导入语音包），关闭则用系统 TTS */
     val neuralVoice: Boolean = true,
+    /** 神经语音音色编号，仅多音色语音包（Kokoro）生效 */
+    val neuralSpeakerId: Int = 0,
 )

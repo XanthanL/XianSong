@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -50,6 +51,9 @@ import com.inkpage.reader.domain.model.ReaderPreferences
 import com.inkpage.reader.domain.model.ReadingProgression
 import com.inkpage.reader.domain.model.TextAlignment
 import com.inkpage.reader.ui.common.swipeToNavigate
+import com.inkpage.reader.tts.InstalledPack
+import com.inkpage.reader.tts.VoicePackStatus
+import com.inkpage.reader.tts.VoicePackType
 import com.inkpage.reader.util.AppLanguage
 import java.io.File
 import kotlin.math.roundToInt
@@ -66,7 +70,8 @@ fun SettingsScreen(
 ) {
     val prefs by viewModel.readerPreferences.collectAsStateWithLifecycle()
     val ttsPrefs by viewModel.ttsPreferences.collectAsStateWithLifecycle()
-    val voicePackInstalled by viewModel.voicePackInstalled.collectAsStateWithLifecycle()
+    val voicePacks by viewModel.voicePacks.collectAsStateWithLifecycle()
+    val selectedVoicePack by viewModel.selectedVoicePack.collectAsStateWithLifecycle()
     val importingVoicePack by viewModel.importingVoicePack.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -294,12 +299,28 @@ fun SettingsScreen(
                 onCheckedChange = { v -> viewModel.updateTtsPreferences { it.copy(neuralVoice = v) } },
             )
             if (ttsPrefs.neuralVoice) {
-                VoicePackRow(
-                    installed = voicePackInstalled,
+                VoicePackSection(
+                    packs = voicePacks,
+                    selectedName = selectedVoicePack,
                     importing = importingVoicePack,
                     onImport = { voicePackPicker.launch("*/*") },
+                    onSelect = viewModel::selectVoicePack,
                     onDelete = viewModel::deleteVoicePack,
                 )
+                // 多音色包（Kokoro）才有音色可选；v1.1 共 103 个，超出范围由引擎收拢
+                val selectedType = (voicePacks.firstOrNull { it.name == selectedVoicePack }
+                    ?.status as? VoicePackStatus.Ready)?.type
+                if (selectedType == VoicePackType.KOKORO) {
+                    SliderPreference(
+                        title = stringResource(R.string.tts_speaker_id),
+                        value = ttsPrefs.neuralSpeakerId.toFloat(),
+                        valueRange = 0f..102f,
+                        valueText = "#${ttsPrefs.neuralSpeakerId}",
+                        onValueChange = { v ->
+                            viewModel.updateTtsPreferences { it.copy(neuralSpeakerId = v.roundToInt()) }
+                        },
+                    )
+                }
             }
             SliderPreference(
                 title = stringResource(R.string.tts_speed),
@@ -359,13 +380,15 @@ private fun LanguageSelectorRow() {
     }
 }
 
-/** 升级语音包行：展示当前语音来源，支持导入/删除 melo 语音包。 */
+/** 语音包区块：多包共存，单选切换，逐包删除（VITS/Matcha/Kokoro）。 */
 @Composable
-private fun VoicePackRow(
-    installed: Boolean,
+private fun VoicePackSection(
+    packs: List<InstalledPack>,
+    selectedName: String?,
     importing: Boolean,
     onImport: () -> Unit,
-    onDelete: () -> Unit,
+    onSelect: (String) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -374,20 +397,49 @@ private fun VoicePackRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.tts_voice_pack), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = if (installed) {
-                    stringResource(R.string.tts_voice_pack_installed)
-                } else {
-                    stringResource(R.string.tts_voice_pack_hint)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (packs.isEmpty()) {
+                Text(
+                    stringResource(R.string.tts_voice_pack_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        when {
-            importing -> Text(stringResource(R.string.tts_importing), style = MaterialTheme.typography.bodyMedium)
-            installed -> TextButton(onClick = onDelete) { Text(stringResource(R.string.common_delete)) }
-            else -> TextButton(onClick = onImport) { Text(stringResource(R.string.common_import)) }
+        if (importing) {
+            Text(stringResource(R.string.tts_importing), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            TextButton(onClick = onImport) { Text(stringResource(R.string.common_import)) }
+        }
+    }
+    packs.forEach { pack ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(
+                selected = pack.name == selectedName,
+                onClick = { onSelect(pack.name) },
+                // 缺声码器的包不可选用（选了也无法建引擎）
+                enabled = pack.status is VoicePackStatus.Ready,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(pack.name, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = when (val s = pack.status) {
+                        is VoicePackStatus.Ready -> when (s.type) {
+                            VoicePackType.VITS -> stringResource(R.string.tts_pack_type_vits)
+                            VoicePackType.MATCHA -> stringResource(R.string.tts_pack_type_matcha)
+                            VoicePackType.KOKORO -> stringResource(R.string.tts_pack_type_kokoro)
+                        }
+                        VoicePackStatus.NeedVocoder -> stringResource(R.string.tts_need_vocoder)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { onDelete(pack.name) }) {
+                Text(stringResource(R.string.common_delete))
+            }
         }
     }
 }

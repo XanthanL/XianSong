@@ -11,8 +11,10 @@ import com.inkpage.reader.domain.model.LibraryBackgroundMode
 import com.inkpage.reader.domain.model.ReaderPreferences
 import com.inkpage.reader.domain.model.TtsPreferences
 import com.inkpage.reader.domain.repository.PreferencesRepository
+import com.inkpage.reader.tts.InstalledPack
 import com.inkpage.reader.tts.NeuralTts
 import com.inkpage.reader.tts.VoicePackManager
+import com.inkpage.reader.tts.VoicePackStatus
 import com.inkpage.reader.util.AppLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -46,9 +48,17 @@ class SettingsViewModel @Inject constructor(
     private fun localized(@StringRes resId: Int, vararg args: Any): String =
         AppLanguage.wrap(appContext).getString(resId, *args)
 
-    /** melo 语音包是否已导入 */
-    private val _voicePackInstalled = MutableStateFlow(voicePackManager.isMeloInstalled())
-    val voicePackInstalled: StateFlow<Boolean> = _voicePackInstalled.asStateFlow()
+    /** 已安装语音包列表与当前选用的包名（多包共存，可切换） */
+    private val _voicePacks = MutableStateFlow(voicePackManager.listPacks())
+    val voicePacks: StateFlow<List<InstalledPack>> = _voicePacks.asStateFlow()
+
+    private val _selectedVoicePack = MutableStateFlow(voicePackManager.selectedName())
+    val selectedVoicePack: StateFlow<String?> = _selectedVoicePack.asStateFlow()
+
+    private fun refreshVoicePacks() {
+        _voicePacks.value = voicePackManager.listPacks()
+        _selectedVoicePack.value = voicePackManager.selectedName()
+    }
 
     /** 语音包导入进行中（解压约 170MB，需要一会儿） */
     private val _importingVoicePack = MutableStateFlow(false)
@@ -70,30 +80,45 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.updateTtsPreferences(transform) }
     }
 
-    /** 导入 melo 神经语音包（.tar.bz2），成功后下次朗读生效。 */
+    /** 导入神经语音包（.tar.bz2 或 Matcha 声码器 .onnx），新包自动选用，下次朗读生效。 */
     fun importVoicePack(uri: Uri) {
         if (_importingVoicePack.value) return
         viewModelScope.launch {
             _importingVoicePack.value = true
-            val result = voicePackManager.importMelo(uri)
+            val result = voicePackManager.importVoicePack(uri)
             _importingVoicePack.value = false
-            _voicePackInstalled.value = voicePackManager.isMeloInstalled()
-            result.onSuccess {
+            refreshVoicePacks()
+            result.onSuccess { status ->
                 // 释放旧引擎，下次朗读用新语音包重建
                 withContext(Dispatchers.IO) { neuralTts.release() }
-                _messages.emit(localized(R.string.tts_import_success))
+                _messages.emit(
+                    if (status is VoicePackStatus.NeedVocoder) {
+                        localized(R.string.tts_need_vocoder)
+                    } else {
+                        localized(R.string.tts_import_success)
+                    }
+                )
             }.onFailure {
                 _messages.emit(localized(R.string.tts_import_failed, it.message.orEmpty()))
             }
         }
     }
 
-    /** 删除已导入语音包，回退系统语音。 */
-    fun deleteVoicePack() {
+    /** 切换选用的语音包，下次朗读生效。 */
+    fun selectVoicePack(name: String) {
         viewModelScope.launch {
-            voicePackManager.deleteMelo()
+            voicePackManager.select(name)
             withContext(Dispatchers.IO) { neuralTts.release() }
-            _voicePackInstalled.value = false
+            refreshVoicePacks()
+        }
+    }
+
+    /** 删除指定语音包；删的是选用包时自动退到其它就绪包或系统语音。 */
+    fun deleteVoicePack(name: String) {
+        viewModelScope.launch {
+            voicePackManager.deletePack(name)
+            withContext(Dispatchers.IO) { neuralTts.release() }
+            refreshVoicePacks()
             _messages.emit(localized(R.string.tts_pack_deleted))
         }
     }

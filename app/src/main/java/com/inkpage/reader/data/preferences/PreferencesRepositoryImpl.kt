@@ -55,6 +55,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         val TTS_VOICE = stringPreferencesKey("tts_voice")
         val TTS_LANG = stringPreferencesKey("tts_lang")
         val TTS_NEURAL = booleanPreferencesKey("tts_neural")
+        val TTS_NEURAL_SID = intPreferencesKey("tts_neural_sid")
     }
 
     override val readerPreferences: Flow<ReaderPreferences> = dataStore.data.map { p -> readFrom(p) }
@@ -66,6 +67,7 @@ class PreferencesRepositoryImpl @Inject constructor(
             voiceId = p[Keys.TTS_VOICE] ?: "",
             languageTag = p[Keys.TTS_LANG] ?: "",
             neuralVoice = p[Keys.TTS_NEURAL] ?: true,
+            neuralSpeakerId = p[Keys.TTS_NEURAL_SID] ?: 0,
         )
     }
 
@@ -103,6 +105,7 @@ class PreferencesRepositoryImpl @Inject constructor(
                 voiceId = prefs[Keys.TTS_VOICE] ?: "",
                 languageTag = prefs[Keys.TTS_LANG] ?: "",
                 neuralVoice = prefs[Keys.TTS_NEURAL] ?: true,
+                neuralSpeakerId = prefs[Keys.TTS_NEURAL_SID] ?: 0,
             )
             val updated = transform(current)
             prefs[Keys.TTS_SPEED] = updated.speed
@@ -110,6 +113,7 @@ class PreferencesRepositoryImpl @Inject constructor(
             prefs[Keys.TTS_VOICE] = updated.voiceId
             prefs[Keys.TTS_LANG] = updated.languageTag
             prefs[Keys.TTS_NEURAL] = updated.neuralVoice
+            prefs[Keys.TTS_NEURAL_SID] = updated.neuralSpeakerId
         }
     }
 

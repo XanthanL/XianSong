@@ -23,6 +23,9 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** 神经语音合成缓冲深度（含正在播放的当前句，即额外预取 2 句） */
+private const val SYNTH_BUFFER = 3
+
 /** TTS 播放状态。 */
 data class TtsState(
     /** 是否已装载朗读内容（播放条是否显示） */
@@ -163,51 +166,59 @@ class TtsPlayer @Inject constructor(
     }
 
     /**
-     * 神经语音连续朗读：播放当前句的同时后台预合成下一句，
+     * 神经语音连续朗读：播放当前句的同时后台预合成后续句，
      * 消除句间等待；失败则回退系统引擎。
+     *
+     * 缓冲含当前句共 [SYNTH_BUFFER] 句：重模型（如 Kokoro）遇短句时
+     * 单句合成可能慢于播放时长，双句预取让偶发慢句不至于立刻断档
+     *（引擎内部串行，多挂起的 async 只是排队，不会并行争抢 CPU）。
      */
     private suspend fun CoroutineScope.neuralLoop() {
-        // 首句同步合成（无可掩盖的播放时段）
-        var pending: Deferred<NeuralAudio?> =
-            async(ioDispatcher) { neuralTts.synthesize(sentences[index], prefs.speed) }
-        while (isActive && _state.value.playing) {
-            val audio = pending.await()
-            if (!isActive) return
-            if (audio == null) {
-                Timber.w("神经语音引擎不可用，回退系统语音")
-                neuralFailed = true
-                ensureEngine { speakSystemCurrent() }
-                return
+        var nextToSynth = index
+        val buffer = ArrayDeque<Deferred<NeuralAudio?>>()
+        fun fill() {
+            while (buffer.size < SYNTH_BUFFER && nextToSynth <= sentences.lastIndex) {
+                val text = sentences[nextToSynth]
+                buffer += async(ioDispatcher) { neuralTts.synthesize(text, prefs.speed, prefs.neuralSpeakerId) }
+                nextToSynth++
             }
-            // 播当前句前先挂起下一句的合成（引擎内部串行，不会与播放争抢 CPU 到卡顿）
-            val nextIndex = index + 1
-            val next: Deferred<NeuralAudio?>? = sentences.getOrNull(nextIndex)?.let {
-                async(ioDispatcher) { neuralTts.synthesize(it, prefs.speed) }
+        }
+        try {
+            fill()
+            while (isActive && _state.value.playing) {
+                val audio = buffer.removeFirst().await()
+                if (!isActive) return
+                if (audio == null) {
+                    Timber.w("神经语音引擎不可用，回退系统语音")
+                    neuralFailed = true
+                    ensureEngine { speakSystemCurrent() }
+                    return
+                }
+                // 播当前句前先补满后续句的合成队列
+                fill()
+                val ok = neuralTts.play(audio)
+                if (!isActive) return
+                if (!ok) {
+                    Timber.w("神经语音播放失败，回退系统语音")
+                    neuralFailed = true
+                    ensureEngine { speakSystemCurrent() }
+                    return
+                }
+                if (!_state.value.playing) return
+                if (buffer.isEmpty()) {
+                    // 全书读完
+                    _state.value = _state.value.copy(playing = false)
+                    return
+                }
+                index++
+                _state.value = _state.value.copy(
+                    currentIndex = index,
+                    currentSentence = sentences[index],
+                )
             }
-            val ok = neuralTts.play(audio)
-            if (!isActive) return
-            if (!ok) {
-                next?.cancel()
-                Timber.w("神经语音播放失败，回退系统语音")
-                neuralFailed = true
-                ensureEngine { speakSystemCurrent() }
-                return
-            }
-            if (!_state.value.playing) {
-                next?.cancel()
-                return
-            }
-            if (next == null) {
-                // 全书读完
-                _state.value = _state.value.copy(playing = false)
-                return
-            }
-            index = nextIndex
-            _state.value = _state.value.copy(
-                currentIndex = index,
-                currentSentence = sentences[index],
-            )
-            pending = next
+        } finally {
+            // 取消残留合成任务，否则子协程会拖住本 Job 并白耗算力
+            buffer.forEach { it.cancel() }
         }
     }
 

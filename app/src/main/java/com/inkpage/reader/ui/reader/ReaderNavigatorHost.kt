@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -28,7 +29,6 @@ import androidx.fragment.app.FragmentContainerView
 import androidx.fragment.app.commitNow
 import com.inkpage.reader.domain.model.ReaderPreferences
 import com.inkpage.reader.domain.model.ReadingProgression
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +61,12 @@ private const val NAVIGATOR_FRAGMENT_TAG = "readium_navigator"
 /** 双击判定窗口（毫秒）与两次点按的最大间距（dp） */
 private const val DOUBLE_TAP_WINDOW_MS = 300L
 private const val DOUBLE_TAP_SLOP_DP = 48f
+
+/** 单次点按的最长按下时长（毫秒），超过视为长按/拖动 */
+private const val TAP_MAX_MS = 250L
+
+/** 跨章跳转后等新章 WebView 就绪的延时（毫秒） */
+private const val CHAPTER_LOAD_DELAY_MS = 600L
 
 /** 朗读高亮的装饰分组名 */
 private const val TTS_DECORATION_GROUP = "tts"
@@ -124,26 +130,68 @@ fun ReaderNavigatorHost(
     val ttsBrowseDetectEnabled by rememberUpdatedState(ttsActive)
     val latestTtsUserBrowse by rememberUpdatedState(onTtsUserBrowse)
 
+    // 双击跳读：在外层观察者用原始触摸事件检测（WebView 手势体系下
+    // Readium 的 onTap 对双击不一定回调两次），命中后记录时间戳
+    // 供 InputListener 放弃延迟执行的单击默认动作
+    val tapCoordinator = remember { TtsTapCoordinator() }
+    val latestTtsTap by rememberUpdatedState(onTtsTapText)
+    val hostScope = rememberCoroutineScope()
+    val latestOnDoubleTap by rememberUpdatedState<(Float, Float) -> Unit>({ x, y ->
+        tapCoordinator.lastDoubleTapAt = SystemClock.uptimeMillis()
+        val epub = navigatorFragment as? EpubNavigatorFragment
+        if (epub != null) {
+            val density = context.resources.displayMetrics.density
+            hostScope.launch {
+                runCatching { seekTtsAtPoint(epub, x / density, y / density, latestTtsTap) }
+                    .onFailure { Timber.w(it, "朗读双击定位失败") }
+            }
+        }
+    })
+
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            // 外层容器被动观察触摸（不拦截不消费）：朗读中拖动超过阈值视为“用户在翻看”，暂停画面跟随
+            // 外层容器被动观察触摸（不拦截不消费）：朗读中拖动超过阈值视为“用户在翻看”，暂停画面跟随；
+            // 朗读中的双击在这里检测（两次快速点按，无拖动），命中则跳读到点中的句子
             object : FrameLayout(ctx) {
                 private val touchSlop = ViewConfiguration.get(ctx).scaledTouchSlop
+                private val doubleTapSlopPx = DOUBLE_TAP_SLOP_DP * ctx.resources.displayMetrics.density
                 private var downX = 0f
                 private var downY = 0f
+                private var downAt = 0L
+                private var dragging = false
+                private var lastTapAt = 0L
+                private var lastTapX = 0f
+                private var lastTapY = 0f
 
                 override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
                     when (ev.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             downX = ev.x
                             downY = ev.y
+                            downAt = ev.eventTime
+                            dragging = false
                         }
                         MotionEvent.ACTION_MOVE -> {
-                            if (ttsBrowseDetectEnabled &&
-                                (abs(ev.x - downX) > touchSlop || abs(ev.y - downY) > touchSlop)
-                            ) {
-                                latestTtsUserBrowse()
+                            if (abs(ev.x - downX) > touchSlop || abs(ev.y - downY) > touchSlop) {
+                                dragging = true
+                                if (ttsBrowseDetectEnabled) latestTtsUserBrowse()
+                            }
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            val isTap = !dragging && ev.eventTime - downAt <= TAP_MAX_MS
+                            if (isTap && ttsBrowseDetectEnabled) {
+                                val isDouble = ev.eventTime - lastTapAt <= DOUBLE_TAP_WINDOW_MS &&
+                                    abs(ev.x - lastTapX) <= doubleTapSlopPx &&
+                                    abs(ev.y - lastTapY) <= doubleTapSlopPx
+                                if (isDouble) {
+                                    lastTapAt = 0L
+                                    latestOnDoubleTap(ev.x, ev.y)
+                                } else {
+                                    lastTapAt = ev.eventTime
+                                    lastTapX = ev.x
+                                    lastTapY = ev.y
+                                }
                             }
                         }
                     }
@@ -196,21 +244,13 @@ fun ReaderNavigatorHost(
 
     // 点按手势：翻页模式下左右 1/4 翻页、中间呼出工具栏；
     // 滚动模式下两侧不再翻页（易误触跳章），点按一律只切换工具栏；
-    // 朗读模式下双击某句 = 跳读到该句，单击仍走默认行为（延迟一个双击窗口执行）
+    // 朗读模式下单击延迟一个双击窗口执行，若窗口内外层观察者报了双击（跳读）则放弃默认动作
     val isTtsActive by rememberUpdatedState(ttsActive)
-    val latestTtsTap by rememberUpdatedState(onTtsTapText)
     val isScrollMode by rememberUpdatedState(preferences.progression == ReadingProgression.SCROLL)
     LaunchedEffect(navigatorFragment) {
         val fragment = navigatorFragment ?: return@LaunchedEffect
-        val density = context.resources.displayMetrics.density
         val scope = this
         (fragment as? VisualNavigator)?.addInputListener(object : InputListener {
-            // 手动检测双击：Readium 的 InputListener 只回调单次 TapEvent
-            private var lastTapAt = 0L
-            private var lastTapX = 0f
-            private var lastTapY = 0f
-            private var pendingSingleTap: Job? = null
-
             override fun onTap(event: TapEvent): Boolean {
                 val width = fragment.view?.width ?: return false
                 val defaultAction: () -> Unit = {
@@ -223,33 +263,11 @@ fun ReaderNavigatorHost(
                         else -> onCenterTap()
                     }
                 }
-                val epub = fragment as? EpubNavigatorFragment
-                if (isTtsActive && epub != null) {
-                    val now = SystemClock.uptimeMillis()
-                    val slopPx = DOUBLE_TAP_SLOP_DP * density
-                    val isDoubleTap = now - lastTapAt <= DOUBLE_TAP_WINDOW_MS &&
-                        abs(event.point.x - lastTapX) <= slopPx &&
-                        abs(event.point.y - lastTapY) <= slopPx
-                    lastTapX = event.point.x
-                    lastTapY = event.point.y
-                    if (isDoubleTap) {
-                        // 第二击：取消待执行的单击动作，跳读到点中的句子
-                        lastTapAt = 0L
-                        pendingSingleTap?.cancel()
-                        pendingSingleTap = null
-                        scope.launch {
-                            runCatching {
-                                seekTtsAtPoint(epub, event.point.x / density, event.point.y / density, latestTtsTap)
-                            }.onFailure { Timber.w(it, "朗读双击定位失败") }
-                        }
-                    } else {
-                        // 第一击：等一个双击窗口，没有第二击再执行默认翻页/呼出工具栏
-                        lastTapAt = now
-                        pendingSingleTap?.cancel()
-                        pendingSingleTap = scope.launch {
-                            delay(DOUBLE_TAP_WINDOW_MS)
-                            defaultAction()
-                        }
+                if (isTtsActive) {
+                    scope.launch {
+                        delay(DOUBLE_TAP_WINDOW_MS + 50)
+                        val sinceDouble = SystemClock.uptimeMillis() - tapCoordinator.lastDoubleTapAt
+                        if (sinceDouble > DOUBLE_TAP_WINDOW_MS + 200) defaultAction()
                     }
                     return true
                 }
@@ -259,8 +277,9 @@ fun ReaderNavigatorHost(
         })
     }
 
-    // 朗读跟随：高亮当前句；仅在跟随开启时把画面移到所在位置，
-    // 用户手动翻看时只更新高亮不抢画面；停止朗读时清除高亮
+    // 朗读跟随：高亮当前句；仅在跟随开启时移动画面——滚动模式下把句子
+    // 平滑滚到屏幕中部（go() 会把句子顶到第一行，被顶部工具栏遮挡），
+    // 翻页模式仍用 go() 按页定位；用户手动翻看时只更新高亮不抢画面；停止朗读时清除高亮
     LaunchedEffect(navigatorFragment) {
         val epub = navigatorFragment as? EpubNavigatorFragment ?: return@LaunchedEffect
         combine(ttsHighlight, ttsFollowEnabled) { locator, follow -> locator to follow }
@@ -278,7 +297,7 @@ fun ReaderNavigatorHost(
                         ),
                         group = TTS_DECORATION_GROUP,
                     )
-                    if (follow) epub.go(locator, animated = true)
+                    if (follow) followTtsSentence(epub, locator, isScrollMode)
                 }
             }
     }
@@ -426,6 +445,67 @@ private fun Context.findFragmentActivity(): FragmentActivity? {
         current = current.baseContext
     }
     return null
+}
+
+/** 外层双击检测与 InputListener 单击默认动作之间的协调状态。 */
+private class TtsTapCoordinator {
+    @Volatile
+    var lastDoubleTapAt = 0L
+}
+
+/**
+ * 朗读跟随当前句：滚动模式下把句子平滑滚到屏幕中部；
+ * 句子不在当前章 DOM 里（跨章）时先 go() 跳章再补一次居中；
+ * 翻页模式直接 go() 按页定位。
+ */
+@OptIn(ExperimentalReadiumApi::class)
+private suspend fun followTtsSentence(
+    epub: EpubNavigatorFragment,
+    locator: Locator,
+    scrollMode: Boolean,
+) {
+    if (!scrollMode) {
+        epub.go(locator, animated = true)
+        return
+    }
+    if (centerTtsSentence(epub, locator)) return
+    epub.go(locator, animated = true)
+    delay(CHAPTER_LOAD_DELAY_MS)
+    centerTtsSentence(epub, locator)
+}
+
+/** 在当前章 DOM 中搜句首片段并把它平滑滚到屏幕中部；未找到返回 false。 */
+@OptIn(ExperimentalReadiumApi::class)
+private suspend fun centerTtsSentence(
+    epub: EpubNavigatorFragment,
+    locator: Locator,
+): Boolean {
+    val sentence = locator.text.highlight?.trim().orEmpty()
+    if (sentence.isEmpty()) return false
+    // 句首片段作检索锚点：长句可能被行内标签拆到多个文本节点，短锚点命中率更高
+    val needle = JSONObject.quote(sentence.take(16))
+    val script = """
+        (function() {
+            try {
+                var needle = $needle;
+                var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                var node;
+                while ((node = walker.nextNode())) {
+                    var idx = node.textContent.indexOf(needle);
+                    if (idx < 0) continue;
+                    var range = document.createRange();
+                    range.setStart(node, idx);
+                    range.setEnd(node, Math.min(idx + needle.length, node.textContent.length));
+                    var rect = range.getBoundingClientRect();
+                    var delta = rect.top + rect.height / 2 - window.innerHeight / 2;
+                    if (Math.abs(delta) > 4) window.scrollBy({ top: delta, left: 0, behavior: 'smooth' });
+                    return 'OK';
+                }
+                return 'NF';
+            } catch (e) { return 'NF'; }
+        })();
+    """.trimIndent()
+    return epub.evaluateJavascript(script) == "\"OK\""
 }
 
 /**
