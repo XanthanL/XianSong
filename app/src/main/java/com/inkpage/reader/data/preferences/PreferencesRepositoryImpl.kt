@@ -63,7 +63,7 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override val ttsPreferences: Flow<TtsPreferences> = dataStore.data.map { p ->
         TtsPreferences(
-            speed = p[Keys.TTS_SPEED] ?: 0.95f,
+            speed = p[Keys.TTS_SPEED] ?: 1.0f,
             pitch = p[Keys.TTS_PITCH] ?: 1.0f,
             voiceId = p[Keys.TTS_VOICE] ?: "",
             languageTag = p[Keys.TTS_LANG] ?: "",
@@ -107,6 +107,8 @@ class PreferencesRepositoryImpl @Inject constructor(
             p[Keys.BG_ALPHA]?.let { old ->
                 p[Keys.BG_ALPHA] = if (old == 0.22f) 0.1f else old.coerceAtMost(0.3f)
             }
+            // 0.95 是上一版的默认语速（放慢后颗粒感更明显）；只修正仍是该默认值的情况
+            if (p[Keys.TTS_SPEED] == 0.95f) p[Keys.TTS_SPEED] = 1.0f
             p[Keys.PREFS_VERSION] = PREFS_VERSION
         }
     }
@@ -158,6 +160,6 @@ class PreferencesRepositoryImpl @Inject constructor(
         runCatching { enumValueOf<T>(name) }.getOrNull()
 
     private companion object {
-        const val PREFS_VERSION = 1
+        const val PREFS_VERSION = 2
     }
 }

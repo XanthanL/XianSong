@@ -28,17 +28,17 @@ import kotlin.math.abs
 /** AudioTrack 单次写入的采样数（约 0.2 秒 @22050Hz，写间隙检查协程取消） */
 private const val WRITE_CHUNK = 4096
 
-/** 句尾静音：默认 0.2s 在连续朗读时像每句都顿一下，压到 0.12s 保留断句感 */
-private const val SILENCE_SCALE = 0.12f
+/** 句尾静音：默认 0.2s 连续朗读像每句都顿一下，压到 0.08s 保留断句感但不拖沓 */
+private const val SILENCE_SCALE = 0.08f
 
-/** VITS 采样扰动略降：吐字更稳，代价是韵律起伏稍小 */
-private const val VITS_NOISE_SCALE = 0.6f
-private const val VITS_NOISE_SCALE_W = 0.75f
+/** VITS 官方默认扰动值。之前压到 0.6/0.75 后语调发平，反而更像机器念稿 */
+private const val VITS_NOISE_SCALE = 0.667f
+private const val VITS_NOISE_SCALE_W = 0.8f
 
-/** 播放前把峰值归一到 -1.4dBFS 左右，避免换音色/换句时音量忽大忽小 */
-private const val TARGET_PEAK = 0.85f
-private const val MAX_GAIN = 2.4f
+/** 只做去直流、边缘去爆音与上限保护；不逐句拉齐峰值，否则相邻句音量会跳 */
+private const val PEAK_CEILING = 0.98f
 private const val DC_DECAY = 0.995f
+private const val EDGE_FADE_SAMPLES = 160
 
 /**
  * 推理线程数。2 线程够用：预取管线已能掩盖合成耗时，
@@ -281,26 +281,38 @@ class NeuralTts @Inject constructor(
         }
     }
 
-    /** 去直流 + 峰值归一：只修音量和低频漂移，不压缩动态，保留模型原有韵律。 */
+    /**
+     * 去直流 + 边缘淡入淡出 + 峰值上限。
+     * 关键是不做逐句峰值归一：每句拉到 0.85 会让轻声词被放大、重读被压平，
+     * 句与句之间音量忽高忽低，听感上就是“鬼畜”。模型自身的动态保留下来。
+     */
     private fun preparePcm(samples: FloatArray): FloatArray {
         if (samples.isEmpty()) return samples
-        var sum = 0f
+        val out = samples.copyOf()
+        var prevInput = 0f
+        var prevOutput = 0f
         var peak = 0f
-        for (s in samples) {
-            sum += s
-            val a = abs(s)
-            if (a > peak) peak = a
+        for (i in out.indices) {
+            val input = out[i]
+            val filtered = input - prevInput + DC_DECAY * prevOutput
+            prevInput = input
+            prevOutput = filtered
+            out[i] = filtered
+            val magnitude = abs(filtered)
+            if (magnitude > peak) peak = magnitude
         }
-        if (peak < 1e-4f) return samples
-        val dc = sum / samples.size
-        val gain = (TARGET_PEAK / peak).coerceAtMost(MAX_GAIN)
-        val out = FloatArray(samples.size)
-        var previous = 0f
-        for (i in samples.indices) {
-            val centered = samples[i] - dc
-            val filtered = centered - previous + DC_DECAY * previous
-            previous = filtered
-            out[i] = (filtered * gain).coerceIn(-0.98f, 0.98f)
+        if (peak > PEAK_CEILING) {
+            val scale = PEAK_CEILING / peak
+            for (i in out.indices) out[i] *= scale
+        }
+        // 3~4ms 淡入淡出消掉模型首尾的爆音，短到听不出句间空隙
+        val fade = minOf(EDGE_FADE_SAMPLES, out.size / 8)
+        if (fade > 1) {
+            for (i in 0 until fade) {
+                val gain = i.toFloat() / fade
+                out[i] *= gain
+                out[out.size - 1 - i] *= gain
+            }
         }
         return out
     }

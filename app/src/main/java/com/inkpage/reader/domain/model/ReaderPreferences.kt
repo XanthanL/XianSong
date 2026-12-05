@@ -84,8 +84,8 @@ data class ReaderPreferences(
 
 /** TTS 朗读偏好。 */
 data class TtsPreferences(
-    /** 语速倍率，1.0 为正常；默认略慢一档，给声母和标点停顿留出发音时间 */
-    val speed: Float = 0.95f,
+    /** 语速倍率，1.0 为模型原生速度；放慢反而会把合成器的颗粒感拉长 */
+    val speed: Float = 1.0f,
     /** 音调，1.0 为正常，范围 [0.5, 2.0] */
     val pitch: Float = 1.0f,
     /** 首选语音标识（TextToSpeech Voice.name），空表示默认 */

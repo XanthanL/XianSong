@@ -478,37 +478,52 @@ class ReaderViewModel @Inject constructor(
         .replace("&#39;", "'")
 
     /**
-     * 按语义停顿切句：中文逗号/顿号/冒号也断句，长句不再整段塞给声学模型。
+     * 朗读切句：只在句末标点断开，把完整句子交给声学模型。
+     * 之前连逗号/顿号都切，一句话被剁成好几段，每段各自起调收调，
+     * 听起来就是一顿一顿的；逗号处的停顿应该由模型自己生成。
      * 数字千分位、小数点、时间和英文缩写不当作边界，否则会把读音切碎。
      */
     private fun splitSentences(text: String): List<String> {
-        val pieces = text.lineSequence().flatMap { splitLine(it) }.toList()
+        val pieces = text.lineSequence()
+            .flatMap { splitLine(it) }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        if (pieces.isEmpty()) return emptyList()
+
+        // 短片段并入相邻句，避免标题/对话被单独起停
         val merged = mutableListOf<String>()
-        var pending = ""
-        for (raw in pieces) {
-            val piece = raw.trim()
-            if (piece.isEmpty()) continue
-            if (pending.isNotEmpty()) {
-                // 英文碎片之间补空格，中文直接相接
-                if (pending.last().isLetterOrDigit() && piece.first().isLetterOrDigit()) {
-                    pending += ' '
-                }
-                pending += piece
-                if (pending.length >= MIN_SENTENCE_CHARS) {
-                    merged += pending
-                    pending = ""
-                }
-            } else if (piece.length < MIN_SENTENCE_CHARS) {
-                pending = piece
+        for (piece in pieces) {
+            val last = merged.lastOrNull()
+            if (last == null) {
+                merged += piece
+            } else if (last.length < MIN_SENTENCE_CHARS || piece.length < MIN_SENTENCE_CHARS) {
+                val separator = if (isAsciiWord(last.last()) && isAsciiWord(piece.first())) " " else ""
+                merged[merged.lastIndex] = last + separator + piece
             } else {
                 merged += piece
             }
         }
-        if (pending.isNotEmpty()) {
-            if (merged.isEmpty()) merged += pending else merged[merged.lastIndex] += pending
-        }
-        return merged.flatMap { it.chunked(MAX_SENTENCE_CHARS) }
+        return merged.flatMap { splitLongSentence(it) }
             .filter { it.length > 1 }
+    }
+
+    /** 超长句在逗号/顿号处断开，不在字中间硬切，保留半句的语气。 */
+    private fun splitLongSentence(sentence: String): List<String> {
+        if (sentence.length <= MAX_SENTENCE_CHARS) return listOf(sentence)
+        val out = mutableListOf<String>()
+        var rest = sentence
+        while (rest.length > MAX_SENTENCE_CHARS) {
+            val window = rest.take(MAX_SENTENCE_CHARS)
+            val cut = maxOf(
+                window.lastIndexOfAny(charArrayOf('，', '、', '；', '：', ',', ';', ':', ' ')),
+            )
+            if (cut < MIN_SENTENCE_CHARS) break
+            out += window.substring(0, cut + 1)
+            rest = window.substring(cut + 1) + rest.substring(MAX_SENTENCE_CHARS)
+        }
+        out += rest
+        return out
     }
 
     private fun splitLine(line: String): List<String> {
@@ -519,9 +534,7 @@ class ReaderViewModel @Inject constructor(
             sb.append(ch)
             val next = line.getOrNull(i + 1)
             val boundary = when (ch) {
-                '。', '！', '？', '；', '：', '，', '、', '…', '!', '?' -> true
-                ',' -> next != null && i > 0 && !line[i - 1].isDigit() && !next.isDigit()
-                ':' -> next != null && i > 0 && !line[i - 1].isDigit() && !next.isDigit()
+                '。', '！', '？', '；', '…', '!', '?' -> true
                 '.' -> next?.isWhitespace() == true && i > 0 &&
                     !line[i - 1].isDigit() && !isAbbreviation(line, i)
                 else -> false
@@ -534,6 +547,9 @@ class ReaderViewModel @Inject constructor(
         if (sb.isNotBlank()) out += sb.toString()
         return out
     }
+
+    private fun isAsciiWord(c: Char): Boolean =
+        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
 
     private fun isAbbreviation(line: String, dotIndex: Int): Boolean {
         val start = (dotIndex - 5).coerceAtLeast(0)
@@ -559,8 +575,8 @@ class ReaderViewModel @Inject constructor(
     private companion object {
         /** 句定位的前后文字上下文长度 */
         const val CONTEXT_CHARS = 24
-        const val MIN_SENTENCE_CHARS = 3
-        const val MAX_SENTENCE_CHARS = 72
+        const val MIN_SENTENCE_CHARS = 12
+        const val MAX_SENTENCE_CHARS = 120
         val ABBREVIATIONS = setOf("Mr", "Mrs", "Ms", "Dr", "Prof", "St", "vs", "etc", "e.g", "i.e")
         val WHITESPACE = Regex("\\s+")
     }
