@@ -164,7 +164,7 @@ fun LibraryScreen(
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontFamily = FontFamily.Serif,
                                     fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 6.sp,
+                                    letterSpacing = 2.sp,
                                 ),
                             )
                         },

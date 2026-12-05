@@ -13,8 +13,10 @@ import com.k2fsa.sherpa.onnx.OfflineTtsMatchaModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
@@ -59,7 +61,12 @@ class NeuralTts @Inject constructor(
      * [speakerId] 为多音色包（Kokoro）的音色编号，超出范围时收拢到合法区间。
      */
     suspend fun synthesize(text: String, speed: Float, speakerId: Int = 0): NeuralAudio? = withContext(io) {
+        // 预取队列被取消时，排在后面的任务还没拿到引擎锁就能退出，
+        // 避免跳句/停止后继续白跑合成。
+        val activeBeforeLock = currentCoroutineContext().isActive
+        if (!activeBeforeLock) return@withContext null
         synchronized(engineLock) {
+            if (!activeBeforeLock) return@withContext null
             // 降到后台优先级再建引擎/推理：ONNX 工作线程继承创建线程的优先级，
             // 预取期间推理几乎全程运行，不降级会饱和 CPU 饿死主线程
             //（WebView 滚动需要每个 touchmove 同步往返主线程，首当其冲被卡死）

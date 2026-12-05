@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.inkpage.reader.ui.navigation.InkPageNavGraph
 import com.inkpage.reader.ui.theme.InkPageTheme
+import com.inkpage.reader.ui.theme.Motion
+import com.inkpage.reader.ui.theme.motionDuration
+import com.inkpage.reader.ui.theme.rememberMotionScale
 import com.inkpage.reader.ui.theme.ThemeViewModel
 import com.inkpage.reader.util.AppLanguage
 import dagger.hilt.android.AndroidEntryPoint
@@ -53,12 +55,16 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val readerTheme by themeViewModel.readerTheme.collectAsStateWithLifecycle()
-            // 启动渐现：首帧从透明带微缩放淡入，避免冷启动硬切跳变
+            // 启动只做一次短淡入；缩放会放大冷启动的抖动感，极简版直接去掉
             var appeared by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { appeared = true }
+            val motionScale = rememberMotionScale()
             val launchAlpha by animateFloatAsState(
                 targetValue = if (appeared) 1f else 0f,
-                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                animationSpec = tween(
+                    durationMillis = motionDuration(Motion.LAUNCH_MS, motionScale),
+                    easing = Motion.EaseOut,
+                ),
                 label = "launchFade",
             )
             InkPageTheme(readerTheme = readerTheme) {
@@ -69,11 +75,7 @@ class MainActivity : FragmentActivity() {
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = launchAlpha
-                                scaleX = 0.985f + 0.015f * launchAlpha
-                                scaleY = 0.985f + 0.015f * launchAlpha
-                            },
+                            .graphicsLayer { alpha = launchAlpha },
                     ) {
                         InkPageNavGraph()
                     }

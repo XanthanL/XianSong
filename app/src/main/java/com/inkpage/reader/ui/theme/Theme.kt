@@ -1,11 +1,15 @@
 package com.inkpage.reader.ui.theme
 
+import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import com.inkpage.reader.domain.model.ReaderTheme
 
 private val LightColorScheme = lightColorScheme(
@@ -23,6 +27,37 @@ private val LightColorScheme = lightColorScheme(
     onSurfaceVariant = LightOnSurfaceVariant,
     outline = LightOutline,
 )
+
+/**
+ * 全站唯一的动效 token。极简不是为了“没有动画”，而是让每次运动都有明确目的：
+ * 进入用强 ease-out 立刻响应，退出更短；位移幅度控制在几dp的呼吸量级。
+ */
+object Motion {
+    /** 强 ease-out：起步快、收尾稳，不用系统自带 ease-out（太软）。 */
+    val EaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    const val LAUNCH_MS = 220
+    const val CONTENT_MS = 200
+    const val ENTER_MS = 180
+    const val EXIT_MS = 130
+    const val PROGRESS_MS = 240
+}
+
+/** 跟随系统「动画时长缩放」，0 时只保留极短的透明度过渡，不保留位移。 */
+@Composable
+fun rememberMotionScale(): Float {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+        }.getOrDefault(1f).coerceIn(0f, 1f)
+    }
+}
+
+fun motionDuration(base: Int, scale: Float): Int = (base * scale).toInt().coerceAtLeast(0)
 
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,

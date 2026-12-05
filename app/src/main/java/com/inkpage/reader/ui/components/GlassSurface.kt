@@ -7,15 +7,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
- * 液态玻璃质感容器：半透明纵向渐变底 + 顶部高光描边，
- * 让工具栏/播放条呈现悬浮于内容之上的玻璃观感。
+ * 极简悬浮面：单一半透明底色 + 1dp 发丝描边。
+ * 去掉渐变与高光——背景图已经是视觉主体，叠加层越安静，正文越清楚。
  */
 @Composable
 fun GlassSurface(
@@ -27,16 +25,10 @@ fun GlassSurface(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(surface.copy(alpha = 0.86f), surface.copy(alpha = 0.70f))
-                )
-            )
+            .background(surface.copy(alpha = 0.94f))
             .border(
                 width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.04f))
-                ),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
                 shape = shape,
             ),
     ) {

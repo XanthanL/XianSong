@@ -1,9 +1,13 @@
 package com.inkpage.reader.ui.reader
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +23,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,10 +32,14 @@ import androidx.compose.ui.unit.dp
 import com.inkpage.reader.R
 import com.inkpage.reader.tts.TtsState
 import com.inkpage.reader.ui.components.GlassSurface
+import com.inkpage.reader.ui.theme.Motion
+import com.inkpage.reader.ui.theme.motionDuration
+import com.inkpage.reader.ui.theme.rememberMotionScale
 
 /**
- * 朗读播放条：当前句预览 + 进度 + 播放控制。
- * 悬浮于阅读器底部，朗读激活期间常驻。
+ * 朗读播放条：当前句预览 + 发丝进度 + 播放控制。
+ * 悬浮于阅读器底部，朗读激活期间常驻；不做图标切换动画，
+ * 播放/暂停是高频动作，立即响应比“好看的过渡”更重要。
  */
 @Composable
 fun TtsPlaybackBar(
@@ -41,9 +50,24 @@ fun TtsPlaybackBar(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motionScale = rememberMotionScale()
+    val targetProgress = if (state.totalSentences == 0) {
+        0f
+    } else {
+        (state.currentIndex.toFloat() / state.totalSentences).coerceIn(0f, 1f)
+    }
+    val progress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(
+            durationMillis = motionDuration(Motion.PROGRESS_MS, motionScale),
+            easing = LinearEasing,
+        ),
+        label = "ttsProgress",
+    )
+
     GlassSurface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
     ) {
         Column(
             modifier = Modifier
@@ -53,20 +77,18 @@ fun TtsPlaybackBar(
         ) {
             Text(
                 state.currentSentence.ifBlank { "…" },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 
             LinearProgressIndicator(
-                progress = {
-                    if (state.totalSentences == 0) 0f
-                    else state.currentIndex.toFloat() / state.totalSentences
-                },
+                progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 8.dp)
+                    .height(2.dp),
             )
 
             Row(

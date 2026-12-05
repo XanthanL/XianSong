@@ -8,7 +8,6 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -79,6 +78,9 @@ import com.inkpage.reader.domain.model.Bookmark
 import com.inkpage.reader.domain.model.BookFormat
 import com.inkpage.reader.domain.model.TocEntry
 import com.inkpage.reader.ui.components.GlassSurface
+import com.inkpage.reader.ui.theme.Motion
+import com.inkpage.reader.ui.theme.motionDuration
+import com.inkpage.reader.ui.theme.rememberMotionScale
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import java.io.File
@@ -100,6 +102,10 @@ fun ReaderScreen(
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
     val ttsFollowEnabled by viewModel.ttsFollowEnabled.collectAsStateWithLifecycle()
+
+    val motionScale = rememberMotionScale()
+    val enterMs = motionDuration(Motion.ENTER_MS, motionScale)
+    val exitMs = motionDuration(Motion.EXIT_MS, motionScale)
 
     var toolbarVisible by rememberSaveable { mutableStateOf(true) }
     var activeSheet by remember { mutableStateOf(ReaderSheet.NONE) }
@@ -182,12 +188,15 @@ fun ReaderScreen(
         is ReaderUiState.Content -> {
             var progress by remember { mutableFloatStateOf(state.book.progress) }
 
-            // 开书渐现：正文从透明淡入，避免加载完成瞬间硬切跳变
+            // 开书渐现：只做透明度过渡，时长收进 Motion token
             var contentAppeared by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { contentAppeared = true }
             val contentAlpha by animateFloatAsState(
                 targetValue = if (contentAppeared) 1f else 0f,
-                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+                animationSpec = tween(
+                    durationMillis = motionDuration(Motion.CONTENT_MS, motionScale),
+                    easing = Motion.EaseOut,
+                ),
                 label = "readerContentFade",
             )
 
@@ -229,8 +238,14 @@ fun ReaderScreen(
                 // 顶部工具栏
                 AnimatedVisibility(
                     visible = toolbarVisible,
-                    enter = fadeIn() + slideInVertically { -it },
-                    exit = fadeOut() + slideOutVertically { -it },
+                    enter = fadeIn(tween(enterMs, easing = Motion.EaseOut)) +
+                        slideInVertically(tween(enterMs, easing = Motion.EaseOut)) {
+                            -(it / 3 * motionScale).toInt()
+                        },
+                    exit = fadeOut(tween(exitMs, easing = Motion.EaseOut)) +
+                        slideOutVertically(tween(exitMs, easing = Motion.EaseOut)) {
+                            -(it / 3 * motionScale).toInt()
+                        },
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     GlassSurface {
@@ -278,8 +293,14 @@ fun ReaderScreen(
                     ) {
                         AnimatedVisibility(
                             visible = !ttsFollowEnabled,
-                            enter = fadeIn() + slideInVertically { it / 2 },
-                            exit = fadeOut() + slideOutVertically { it / 2 },
+                            enter = fadeIn(tween(enterMs, easing = Motion.EaseOut)) +
+                                slideInVertically(tween(enterMs, easing = Motion.EaseOut)) {
+                                    (it / 4 * motionScale).toInt()
+                                },
+                            exit = fadeOut(tween(exitMs, easing = Motion.EaseOut)) +
+                                slideOutVertically(tween(exitMs, easing = Motion.EaseOut)) {
+                                    (it / 4 * motionScale).toInt()
+                                },
                         ) {
                             FilledTonalButton(
                                 onClick = viewModel::resumeTtsFollow,
@@ -304,8 +325,14 @@ fun ReaderScreen(
                 } else {
                     AnimatedVisibility(
                         visible = toolbarVisible,
-                        enter = fadeIn() + slideInVertically { it },
-                        exit = fadeOut() + slideOutVertically { it },
+                        enter = fadeIn(tween(enterMs, easing = Motion.EaseOut)) +
+                            slideInVertically(tween(enterMs, easing = Motion.EaseOut)) {
+                                (it / 3 * motionScale).toInt()
+                            },
+                        exit = fadeOut(tween(exitMs, easing = Motion.EaseOut)) +
+                            slideOutVertically(tween(exitMs, easing = Motion.EaseOut)) {
+                                (it / 3 * motionScale).toInt()
+                            },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     ) {
                         ReaderBottomBar(
