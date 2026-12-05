@@ -96,9 +96,9 @@ class LibraryViewModel @Inject constructor(
     val uiState: StateFlow<LibraryUiState> =
         combine(
             combine(booksFlow, query, currentShelfId) { books, q, shelfId ->
-                // 搜索时跨全部书架匹配；浏览时书籍在各架间互斥：
-                // “全部”只显示未分入子书架的书，子书架只显示自己的书
-                val visible = if (q.isBlank()) {
+                // 与主流阅读 App 一致：“全部”包含所有书（含已分组），
+                // 子书架只显示归入该架的书；搜索始终跨全部书架匹配
+                val visible = if (q.isBlank() && shelfId != null) {
                     books.filter { it.shelfId == shelfId }
                 } else {
                     books

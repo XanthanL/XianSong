@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,8 @@ import com.inkpage.reader.ui.theme.rememberMotionScale
 @Composable
 fun TtsPlaybackBar(
     state: TtsState,
+    speed: Float,
+    onSpeedChange: (Float) -> Unit,
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -115,6 +118,20 @@ fun TtsPlaybackBar(
                 }
                 IconButton(onClick = onStop) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.tts_stop))
+                }
+                // 倍速快捷键：成熟听书产品的标配；循环到头回到最低档，
+                // 写回全局偏好后设置页与下次朗读同步生效
+                TextButton(
+                    onClick = {
+                        val options = floatArrayOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+                        onSpeedChange(options.firstOrNull { it > speed + 0.01f } ?: options.first())
+                    },
+                    modifier = Modifier.padding(start = 4.dp),
+                ) {
+                    Text(
+                        "%.2fx".format(speed),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }

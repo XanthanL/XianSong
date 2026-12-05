@@ -1,5 +1,6 @@
 package com.inkpage.reader.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,21 +9,27 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,9 +53,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.inkpage.reader.R
+import com.inkpage.reader.domain.model.Book
 import com.inkpage.reader.domain.model.LibraryBackgroundMode
 import com.inkpage.reader.domain.model.ReaderPreferences
 import com.inkpage.reader.domain.model.Shelf
@@ -107,6 +116,82 @@ fun shelfChipColors(prefs: ReaderPreferences): ShelfChipColors {
             selectedContent = scheme.primary,
             selectedContainer = scheme.primary.copy(alpha = 0.14f),
         )
+    }
+}
+
+/**
+ * 「继续阅读」入口：微信读书 / Apple Books 共有的书架首屏模式。
+ * 只取最近打开且未读完的一本，点按直接续读；配色复用 chips 的自适应规则。
+ */
+@Composable
+fun ContinueReadingCard(
+    book: Book,
+    colors: ShelfChipColors,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.container,
+        contentColor = colors.content,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BookCover(book, Modifier.width(52.dp).aspectRatio(0.7f))
+            Column(
+                modifier = Modifier.weight(1f).padding(start = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.library_continue_reading),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.content.copy(alpha = 0.7f),
+                )
+                Text(
+                    book.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (book.author.isNotBlank()) {
+                    Text(
+                        book.author,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.content.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LinearProgressIndicator(
+                        progress = { book.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(2.dp),
+                        trackColor = colors.border,
+                    )
+                    Text(
+                        "${(book.progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = colors.content,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(20.dp),
+            )
+        }
     }
 }
 

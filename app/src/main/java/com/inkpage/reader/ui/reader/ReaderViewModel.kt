@@ -44,11 +44,13 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.content.Content
 import org.readium.r2.shared.publication.services.content.content
+import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.util.mediatype.MediaType
 import org.readium.r2.shared.util.use
 import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
+import kotlin.math.abs
 
 sealed interface ReaderUiState {
     data object Loading : ReaderUiState
@@ -156,6 +158,15 @@ class ReaderViewModel @Inject constructor(
     private val _ttsFollowEnabled = MutableStateFlow(true)
     val ttsFollowEnabled: StateFlow<Boolean> = _ttsFollowEnabled.asStateFlow()
 
+    /** 当前章节 href，供目录面板高亮“正在阅读”。 */
+    private val _currentChapterHref = MutableStateFlow<String?>(null)
+    val currentChapterHref: StateFlow<String?> = _currentChapterHref.asStateFlow()
+
+    /** 朗读偏好：播放条上的倍速快捷键与设置页共用同一份数据。 */
+    val ttsPreferences: StateFlow<TtsPreferences> =
+        preferencesRepository.ttsPreferences
+            .stateIn(viewModelScope, SharingStarted.Eagerly, TtsPreferences())
+
     init {
         loadBook()
         // TTS 偏好变化时实时应用到播放中的引擎
@@ -200,9 +211,24 @@ class ReaderViewModel @Inject constructor(
     /** 导航器上报当前定位，保存进度用于续读。 */
     fun onLocatorChanged(locator: Locator) {
         currentLocator = locator
+        _currentChapterHref.value = locator.href.toString().substringBefore('#')
         val progress = locator.locations.totalProgression?.toFloat() ?: return
         viewModelScope.launch {
             libraryRepository.saveProgress(bookId, progress, locator.toJSON().toString())
+        }
+    }
+
+    /** 进度滑杆跳转：用 Readium positions 找最接近全书的定位，无 positions 时按目录近似。 */
+    fun seekTo(progress: Float) {
+        val pub = publication ?: return
+        viewModelScope.launch {
+            val target = progress.coerceIn(0f, 1f).toDouble()
+            val locator = pub.positions()
+                .minByOrNull { abs((it.locations.totalProgression ?: 0.0) - target) }
+                ?: tocLinks.getOrNull((target * tocLinks.lastIndex).toInt())
+                    ?.let { pub.locatorFromLink(it) }
+                ?: return@launch
+            _commands.emit(ReaderCommand.GoTo(locator))
         }
     }
 
@@ -275,6 +301,14 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun ttsPlayPause() = ttsPlayer.playPause()
+
+    /** 播放条倍速快捷键：写回偏好后由 init 中的收集器实时应用到播放中的引擎。 */
+    fun setTtsSpeed(speed: Float) {
+        val target = speed.coerceIn(0.25f, 3f)
+        viewModelScope.launch {
+            preferencesRepository.updateTtsPreferences { it.copy(speed = target) }
+        }
+    }
 
     fun ttsNext() {
         _ttsFollowEnabled.value = true

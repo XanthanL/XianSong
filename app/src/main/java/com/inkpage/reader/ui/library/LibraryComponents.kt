@@ -131,13 +131,21 @@ fun BookGridItem(
             }
         }
         if (book.progress > 0f) {
-            LinearProgressIndicator(
-                progress = { book.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .height(3.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LinearProgressIndicator(
+                    progress = { book.progress },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 6.dp)
+                        .height(3.dp),
+                )
+                Text(
+                    "${(book.progress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp, top = 6.dp),
+                )
+            }
         }
         Text(
             text = book.title,

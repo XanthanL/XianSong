@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,6 +105,8 @@ fun ReaderScreen(
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
     val ttsFollowEnabled by viewModel.ttsFollowEnabled.collectAsStateWithLifecycle()
+    val ttsPrefs by viewModel.ttsPreferences.collectAsStateWithLifecycle()
+    val currentChapterHref by viewModel.currentChapterHref.collectAsStateWithLifecycle()
 
     val motionScale = rememberMotionScale()
     val enterMs = motionDuration(Motion.ENTER_MS, motionScale)
@@ -320,6 +324,8 @@ fun ReaderScreen(
                         }
                         TtsPlaybackBar(
                             state = ttsState,
+                            speed = ttsPrefs.speed,
+                            onSpeedChange = viewModel::setTtsSpeed,
                             onPlayPause = viewModel::ttsPlayPause,
                             onPrevious = viewModel::ttsPrevious,
                             onNext = viewModel::ttsNext,
@@ -341,6 +347,7 @@ fun ReaderScreen(
                     ) {
                         ReaderBottomBar(
                             progress = progress,
+                            onSeek = viewModel::seekTo,
                             onTocClick = { activeSheet = ReaderSheet.TOC },
                             onBookmarksClick = { activeSheet = ReaderSheet.BOOKMARKS },
                             onSettingsClick = { activeSheet = ReaderSheet.SETTINGS },
@@ -367,6 +374,7 @@ fun ReaderScreen(
                     when (activeSheet) {
                         ReaderSheet.TOC -> TocSheetContent(
                             toc = state.toc,
+                            currentHref = currentChapterHref,
                             onEntryClick = { index ->
                                 viewModel.goToToc(index)
                                 activeSheet = ReaderSheet.NONE
@@ -434,51 +442,78 @@ private fun ErrorContent(onBack: () -> Unit) {
 @Composable
 private fun ReaderBottomBar(
     progress: Float,
+    onSeek: (Float) -> Unit,
     onTocClick: () -> Unit,
     onBookmarksClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onTtsClick: () -> Unit,
 ) {
+    // 拖动期间用本地值，避免翻页上报的 progress 把手指下的滑块抢回去
+    var sliderValue by remember { mutableFloatStateOf(progress) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(progress) {
+        if (!dragging) sliderValue = progress
+    }
+
     GlassSurface(
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = 12.dp, vertical = 2.dp),
         ) {
-            Text(
-                "${(progress * 100).toInt()}%",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            IconButton(onClick = onTocClick) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ListAlt,
-                    contentDescription = stringResource(R.string.reader_toc),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = sliderValue,
+                    onValueChange = {
+                        dragging = true
+                        sliderValue = it
+                    },
+                    onValueChangeFinished = {
+                        dragging = false
+                        onSeek(sliderValue)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${(sliderValue * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
-            IconButton(onClick = onBookmarksClick) {
-                Icon(
-                    Icons.Default.Bookmarks,
-                    contentDescription = stringResource(R.string.reader_bookmarks),
-                )
-            }
-            IconButton(onClick = onTtsClick) {
-                Icon(
-                    Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = stringResource(R.string.reader_tts_play),
-                )
-            }
-            IconButton(onClick = onSettingsClick) {
-                Icon(
-                    Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.reader_settings),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                IconButton(onClick = onTocClick) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ListAlt,
+                        contentDescription = stringResource(R.string.reader_toc),
+                    )
+                }
+                IconButton(onClick = onBookmarksClick) {
+                    Icon(
+                        Icons.Default.Bookmarks,
+                        contentDescription = stringResource(R.string.reader_bookmarks),
+                    )
+                }
+                IconButton(onClick = onTtsClick) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = stringResource(R.string.reader_tts_play),
+                    )
+                }
+                IconButton(onClick = onSettingsClick) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.reader_settings),
+                    )
+                }
             }
         }
     }
@@ -487,6 +522,7 @@ private fun ReaderBottomBar(
 @Composable
 private fun TocSheetContent(
     toc: List<TocEntry>,
+    currentHref: String?,
     onEntryClick: (Int) -> Unit,
 ) {
     Text(
@@ -505,9 +541,14 @@ private fun TocSheetContent(
     }
     LazyColumn(modifier = Modifier.navigationBarsPadding()) {
         itemsIndexed(toc) { index, entry ->
+            val current = entry.href.substringBefore('#') == currentHref?.substringBefore('#')
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(
+                        if (current) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        else Color.Transparent,
+                    )
                     .clickable { onEntryClick(index) }
                     .padding(
                         start = (24 + entry.depth * 20).dp,
@@ -515,16 +556,27 @@ private fun TocSheetContent(
                         top = 14.dp,
                         bottom = 14.dp,
                     ),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     entry.title.ifBlank { stringResource(R.string.reader_untitled_chapter) },
                     style = if (entry.depth == 0) MaterialTheme.typography.bodyLarge
                     else MaterialTheme.typography.bodyMedium,
-                    color = if (entry.depth == 0) MaterialTheme.colorScheme.onSurface
+                    color = if (current) MaterialTheme.colorScheme.primary
+                    else if (entry.depth == 0) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                if (current) {
+                    Text(
+                        stringResource(R.string.reader_reading_here),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
             }
         }
     }

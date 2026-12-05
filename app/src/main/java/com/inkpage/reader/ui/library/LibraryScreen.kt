@@ -132,6 +132,20 @@ fun LibraryScreen(
         if (!prefs.showLibrarySearchBar) viewModel.onQueryChange("")
     }
 
+    val chipColors = shelfChipColors(prefs)
+    // “继续阅读”只在“全部”且未搜索、未多选时出现，避免与分架/搜索结果重复
+    val continueBook = remember(
+        uiState.books, uiState.query, uiState.currentShelfId, uiState.selectionMode,
+    ) {
+        if (uiState.query.isBlank() && uiState.currentShelfId == null && !uiState.selectionMode) {
+            uiState.books
+                .filter { it.lastOpenedAt > 0L && it.progress in 0.01f..0.99f }
+                .maxByOrNull { it.lastOpenedAt }
+        } else {
+            null
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -205,11 +219,19 @@ fun LibraryScreen(
                 }
                 val bookContent: @Composable () -> Unit = {
                     Column(modifier = Modifier.fillMaxSize()) {
+                        if (continueBook != null) {
+                            ContinueReadingCard(
+                                book = continueBook,
+                                colors = chipColors,
+                                onClick = { onOpenBook(continueBook.id) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
                         // 子书架分组：全部 + 各书架 + 新建
                         ShelfChipsRow(
                             shelves = uiState.shelves,
                             currentShelfId = uiState.currentShelfId,
-                            colors = shelfChipColors(prefs),
+                            colors = chipColors,
                             onSelect = viewModel::selectShelf,
                             onCreate = { showCreateShelf = true },
                             onManage = { shelfToManage = it },

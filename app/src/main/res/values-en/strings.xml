@@ -14,6 +14,7 @@
 
     <!-- Library -->
     <string name="library_title">Library</string>
+    <string name="library_continue_reading">Continue reading</string>
     <string name="library_empty_title">Your library is empty</string>
     <string name="library_empty_subtitle">Tap the button below to import your ebooks</string>
     <string name="library_import">Import books</string>
@@ -68,6 +69,7 @@
     <string name="reader_back_to_library">Back to library</string>
     <string name="reader_no_toc">This book has no table of contents</string>
     <string name="reader_untitled_chapter">Untitled chapter</string>
+    <string name="reader_reading_here">Reading here</string>
     <string name="reader_no_bookmarks">No bookmarks yet — tap the icon at the top right to add one</string>
     <string name="reader_bookmark_progress">Progress %1$d%%</string>
     <string name="reader_delete_bookmark">Delete bookmark</string>

@@ -14,6 +14,7 @@
 
     <!-- 书架 -->
     <string name="library_title">书架</string>
+    <string name="library_continue_reading">继续阅读</string>
     <string name="library_empty_title">书架空空如也</string>
     <string name="library_empty_subtitle">点击右下角按钮，导入你的电子书</string>
     <string name="library_import">导入书籍</string>
@@ -68,6 +69,7 @@
     <string name="reader_back_to_library">返回书架</string>
     <string name="reader_no_toc">本书没有目录</string>
     <string name="reader_untitled_chapter">未命名章节</string>
+    <string name="reader_reading_here">正在阅读</string>
     <string name="reader_no_bookmarks">还没有书签，点击右上角图标添加</string>
     <string name="reader_bookmark_progress">进度 %1$d%%</string>
     <string name="reader_delete_bookmark">删除书签</string>
