@@ -4,6 +4,7 @@ import com.inkpage.reader.domain.model.ReaderPreferences
 import com.inkpage.reader.domain.model.ReaderTheme
 import com.inkpage.reader.domain.model.ReadingProgression
 import com.inkpage.reader.domain.model.TextAlignment
+import com.inkpage.reader.ui.theme.ReadingThemes
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.Color as ReadiumColor
 import org.readium.r2.navigator.preferences.FontFamily
@@ -38,21 +39,23 @@ object ReadiumPreferencesMapper {
 
     private data class ThemeColors(val theme: Theme, val background: ReadiumColor?, val text: ReadiumColor?)
 
-    private fun resolveTheme(theme: ReaderTheme): ThemeColors = when (theme) {
-        ReaderTheme.LIGHT -> ThemeColors(Theme.LIGHT, null, null)
-        ReaderTheme.DARK -> ThemeColors(Theme.DARK, null, null)
-        ReaderTheme.SEPIA -> ThemeColors(Theme.SEPIA, null, null)
-        // Readium 无内置豆沙绿主题：以浅色为基底叠加自定义前景/背景色
-        ReaderTheme.GREEN -> ThemeColors(
-            Theme.LIGHT,
-            ReadiumColor(0xFFCCE8CF.toInt()),
-            ReadiumColor(0xFF23302A.toInt()),
-        )
-        // 雾紫同理：浅色基底 + 自定义淡紫底/深梅子紫文字
-        ReaderTheme.PURPLE -> ThemeColors(
-            Theme.LIGHT,
-            ReadiumColor(0xFFEFE8F4.toInt()),
-            ReadiumColor(0xFF3D2E52.toInt()),
+    /**
+     * 每套主题都显式传入前景/背景色：Readium 内置主题的默认底色是纯白/纯黑，
+     * 与 Compose 顶栏的暖纸色脱节，也是长时间阅读最刺眼的两个极端。
+     */
+    private fun resolveTheme(theme: ReaderTheme): ThemeColors {
+        val (readiumTheme, colors) = when (theme) {
+            ReaderTheme.LIGHT -> Theme.LIGHT to ReadingThemes.Light
+            ReaderTheme.DARK -> Theme.DARK to ReadingThemes.Dark
+            ReaderTheme.SEPIA -> Theme.SEPIA to ReadingThemes.Sepia
+            // Readium 无内置豆沙绿/雾紫主题：用浅色基底 + 自定义色阶
+            ReaderTheme.GREEN -> Theme.LIGHT to ReadingThemes.Green
+            ReaderTheme.PURPLE -> Theme.LIGHT to ReadingThemes.Purple
+        }
+        return ThemeColors(
+            readiumTheme,
+            ReadiumColor(colors.background.toInt()),
+            ReadiumColor(colors.text.toInt()),
         )
     }
 

@@ -41,7 +41,7 @@ enum class TextAlignment { START, JUSTIFY }
  * @param keepScreenOn 阅读时保持屏幕常亮
  * @param publisherStyles 是否保留出版商原始样式
  * @param backgroundImagePath 自定义背景图本地路径（书架与阅读共用），空表示不使用
- * @param backgroundImageAlpha 背景图叠加浓度 [0.05, 0.6]，越大纹理越明显
+ * @param backgroundImageAlpha 背景图叠加浓度 [0.05, 0.3]，越大纹理越明显，但也会压低正文对比度
  * @param libraryBackgroundMode 书架页背景模式，默认跟随主题
  * @param libraryBackgroundColor 书架纯色背景 ARGB 值（COLOR 模式下生效）
  * @param libraryBackgroundDim 书架背景图淡化程度 [0, 0.8]，0 为原图，越大越接近主题底色
@@ -51,9 +51,9 @@ data class ReaderPreferences(
     val theme: ReaderTheme = ReaderTheme.PURPLE,
     val fontFamily: ReaderFontFamily = ReaderFontFamily.SERIF,
     val fontSizePercent: Int = 140,
-    val lineHeight: Float = 1.5f,
+    val lineHeight: Float = 1.65f,
     val pageMarginsDp: Int = 24,
-    val letterSpacing: Float = 0.14f,
+    val letterSpacing: Float = 0.04f,
     val paragraphSpacing: Float = 0.5f,
     val progression: ReadingProgression = ReadingProgression.PAGINATED,
     val textAlignment: TextAlignment = TextAlignment.JUSTIFY,
@@ -62,7 +62,7 @@ data class ReaderPreferences(
     val publisherStyles: Boolean = false,
     val followSystemDarkTheme: Boolean = false,
     val backgroundImagePath: String = "",
-    val backgroundImageAlpha: Float = 0.22f,
+    val backgroundImageAlpha: Float = 0.1f,
     val libraryBackgroundMode: LibraryBackgroundMode = LibraryBackgroundMode.THEME,
     val libraryBackgroundColor: Long = 0xFFF4E8D1,
     val libraryBackgroundDim: Float = 0.25f,
@@ -76,7 +76,7 @@ data class ReaderPreferences(
         const val MARGIN_MIN = 0
         const val MARGIN_MAX = 60
         const val BG_ALPHA_MIN = 0.05f
-        const val BG_ALPHA_MAX = 0.6f
+        const val BG_ALPHA_MAX = 0.3f
         const val LIB_DIM_MIN = 0f
         const val LIB_DIM_MAX = 0.8f
     }
@@ -84,8 +84,8 @@ data class ReaderPreferences(
 
 /** TTS 朗读偏好。 */
 data class TtsPreferences(
-    /** 语速倍率，1.0 为正常，范围 [0.25, 3.0] */
-    val speed: Float = 1.0f,
+    /** 语速倍率，1.0 为正常；默认略慢一档，给声母和标点停顿留出发音时间 */
+    val speed: Float = 0.95f,
     /** 音调，1.0 为正常，范围 [0.5, 2.0] */
     val pitch: Float = 1.0f,
     /** 首选语音标识（TextToSpeech Voice.name），空表示默认 */

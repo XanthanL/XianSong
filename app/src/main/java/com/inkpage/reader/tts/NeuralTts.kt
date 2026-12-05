@@ -12,6 +12,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsMatchaModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -22,9 +23,22 @@ import timber.log.Timber
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /** AudioTrack 单次写入的采样数（约 0.2 秒 @22050Hz，写间隙检查协程取消） */
 private const val WRITE_CHUNK = 4096
+
+/** 句尾静音：默认 0.2s 在连续朗读时像每句都顿一下，压到 0.12s 保留断句感 */
+private const val SILENCE_SCALE = 0.12f
+
+/** VITS 采样扰动略降：吐字更稳，代价是韵律起伏稍小 */
+private const val VITS_NOISE_SCALE = 0.6f
+private const val VITS_NOISE_SCALE_W = 0.75f
+
+/** 播放前把峰值归一到 -1.4dBFS 左右，避免换音色/换句时音量忽大忽小 */
+private const val TARGET_PEAK = 0.85f
+private const val MAX_GAIN = 2.4f
+private const val DC_DECAY = 0.995f
 
 /**
  * 推理线程数。2 线程够用：预取管线已能掩盖合成耗时，
@@ -54,6 +68,15 @@ class NeuralTts @Inject constructor(
 
     /** 引擎生命周期锁：generate 与 release 互斥，防止合成中释放 native 指针 */
     private val engineLock = Any()
+
+    /**
+     * AudioTrack 跨句复用：每句新建/释放轨道会引入可闻的断档，
+     * 且采样率相同的句子完全可以直接续写。
+     */
+    private val trackLock = Any()
+    private var audioTrack: AudioTrack? = null
+    private var trackSampleRate = 0
+    private var trackGeneration = 0
 
     /**
      * 合成一句话，返回 PCM；引擎不可用或合成失败返回 null。
@@ -98,6 +121,12 @@ class NeuralTts @Inject constructor(
             engine = null
             initFailed = false
         }
+        synchronized(trackLock) {
+            runCatching { audioTrack?.release() }
+            audioTrack = null
+            trackSampleRate = 0
+            trackGeneration++
+        }
     }
 
     private fun obtainEngineLocked(): OfflineTts? {
@@ -132,6 +161,8 @@ class NeuralTts @Inject constructor(
                     lexicon = File(dir, "lexicon.txt").absolutePath,
                     tokens = File(dir, "tokens.txt").absolutePath,
                     dictDir = dictDir,
+                    noiseScale = VITS_NOISE_SCALE,
+                    noiseScaleW = VITS_NOISE_SCALE_W,
                 ),
                 numThreads = NUM_THREADS,
             )
@@ -163,62 +194,114 @@ class NeuralTts @Inject constructor(
                 numThreads = NUM_THREADS,
             )
         }
-        return OfflineTts(null, OfflineTtsConfig(model = modelConfig, ruleFsts = fsts))
+        return OfflineTts(
+            null,
+            OfflineTtsConfig(
+                model = modelConfig,
+                ruleFsts = fsts,
+                maxNumSentences = 1,
+                silenceScale = SILENCE_SCALE,
+            ),
+        )
     }
 
-    /** 用 AudioTrack 流式播放 float PCM，播完（含尾音）才返回。 */
+    /** 用复用的 AudioTrack 流式播放 float PCM，播完（含尾音）才返回。 */
     private suspend fun play(samples: FloatArray, sampleRate: Int): Boolean = withContext(io) {
-        val minBuf = AudioTrack.getMinBufferSize(
-            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT,
-        )
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                    .setSampleRate(sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(maxOf(minBuf, WRITE_CHUNK * Float.SIZE_BYTES))
-            .build()
+        val pcm = preparePcm(samples)
+        val (track, generation) = obtainTrack(sampleRate)
+        val startPosition = track.playbackHeadPosition
         try {
             track.play()
             var offset = 0
-            while (offset < samples.size) {
+            while (offset < pcm.size) {
                 ensureActive()
                 val written = track.write(
-                    samples, offset, minOf(WRITE_CHUNK, samples.size - offset),
+                    pcm, offset, minOf(WRITE_CHUNK, pcm.size - offset),
                     AudioTrack.WRITE_BLOCKING,
                 )
                 if (written < 0) {
                     Timber.e("AudioTrack 写入失败: $written")
+                    synchronized(trackLock) { if (generation == trackGeneration) track.flush() }
                     return@withContext false
                 }
                 offset += written
             }
-            // 等尾音播完再返回，保证句间衔接自然；加超时兜底防止个别设备计数异常
+            // 等尾音播完再返回；playbackHeadPosition 是累计值，需相对本句起点比较
             val deadline = SystemClock.elapsedRealtime() +
-                samples.size * 1000L / sampleRate + 2000
-            while (track.playbackHeadPosition < samples.size &&
+                pcm.size * 1000L / sampleRate + 2000
+            while (track.playbackHeadPosition < startPosition + pcm.size &&
                 SystemClock.elapsedRealtime() < deadline
             ) {
                 ensureActive()
                 delay(30)
             }
             true
-        } finally {
-            runCatching {
-                track.pause()
-                track.flush()
-                track.release()
+        } catch (e: CancellationException) {
+            // 主动停止/跳句：清掉已排队音频，否则下一句会先吐出上一句的尾巴
+            synchronized(trackLock) {
+                if (generation == trackGeneration) {
+                    track.pause()
+                    track.flush()
+                }
             }
+            throw e
         }
+    }
+
+    private fun obtainTrack(sampleRate: Int): Pair<AudioTrack, Int> = synchronized(trackLock) {
+        val current = audioTrack
+        if (current != null && trackSampleRate == sampleRate) {
+            current to trackGeneration
+        } else {
+            current?.let { runCatching { it.release() } }
+            val minBuf = AudioTrack.getMinBufferSize(
+                sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT,
+            )
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(maxOf(minBuf, WRITE_CHUNK * Float.SIZE_BYTES))
+                .build()
+            audioTrack = track
+            trackSampleRate = sampleRate
+            trackGeneration++
+            track to trackGeneration
+        }
+    }
+
+    /** 去直流 + 峰值归一：只修音量和低频漂移，不压缩动态，保留模型原有韵律。 */
+    private fun preparePcm(samples: FloatArray): FloatArray {
+        if (samples.isEmpty()) return samples
+        var sum = 0f
+        var peak = 0f
+        for (s in samples) {
+            sum += s
+            val a = abs(s)
+            if (a > peak) peak = a
+        }
+        if (peak < 1e-4f) return samples
+        val dc = sum / samples.size
+        val gain = (TARGET_PEAK / peak).coerceAtMost(MAX_GAIN)
+        val out = FloatArray(samples.size)
+        var previous = 0f
+        for (i in samples.indices) {
+            val centered = samples[i] - dc
+            val filtered = centered - previous + DC_DECAY * previous
+            previous = filtered
+            out[i] = (filtered * gain).coerceIn(-0.98f, 0.98f)
+        }
+        return out
     }
 }

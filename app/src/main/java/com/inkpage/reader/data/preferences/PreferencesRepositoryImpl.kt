@@ -30,6 +30,7 @@ class PreferencesRepositoryImpl @Inject constructor(
 ) : PreferencesRepository {
 
     private object Keys {
+        val PREFS_VERSION = intPreferencesKey("prefs_version")
         val THEME = stringPreferencesKey("reader_theme")
         val FONT_FAMILY = stringPreferencesKey("reader_font_family")
         val FONT_SIZE = intPreferencesKey("reader_font_size")
@@ -62,7 +63,7 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     override val ttsPreferences: Flow<TtsPreferences> = dataStore.data.map { p ->
         TtsPreferences(
-            speed = p[Keys.TTS_SPEED] ?: 1.0f,
+            speed = p[Keys.TTS_SPEED] ?: 0.95f,
             pitch = p[Keys.TTS_PITCH] ?: 1.0f,
             voiceId = p[Keys.TTS_VOICE] ?: "",
             languageTag = p[Keys.TTS_LANG] ?: "",
@@ -97,6 +98,19 @@ class PreferencesRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun migrate() {
+        dataStore.edit { p ->
+            if (p[Keys.PREFS_VERSION] == PREFS_VERSION) return@edit
+            // 旧默认 0.14em 字距把汉字拆散，1.5 行距对长段偏紧；只修正仍是旧默认值的情况
+            if (p[Keys.LETTER_SPACING] == 0.14f) p[Keys.LETTER_SPACING] = 0.04f
+            if (p[Keys.LINE_HEIGHT] == 1.5f) p[Keys.LINE_HEIGHT] = 1.65f
+            p[Keys.BG_ALPHA]?.let { old ->
+                p[Keys.BG_ALPHA] = if (old == 0.22f) 0.1f else old.coerceAtMost(0.3f)
+            }
+            p[Keys.PREFS_VERSION] = PREFS_VERSION
+        }
+    }
+
     override suspend fun updateTtsPreferences(transform: (TtsPreferences) -> TtsPreferences) {
         dataStore.edit { prefs ->
             val current = TtsPreferences(
@@ -121,9 +135,9 @@ class PreferencesRepositoryImpl @Inject constructor(
         theme = p[Keys.THEME]?.let { enumOrNull<ReaderTheme>(it) } ?: ReaderTheme.PURPLE,
         fontFamily = p[Keys.FONT_FAMILY]?.let { enumOrNull<ReaderFontFamily>(it) } ?: ReaderFontFamily.SERIF,
         fontSizePercent = p[Keys.FONT_SIZE] ?: 140,
-        lineHeight = p[Keys.LINE_HEIGHT] ?: 1.5f,
+        lineHeight = p[Keys.LINE_HEIGHT] ?: 1.65f,
         pageMarginsDp = p[Keys.MARGINS] ?: 24,
-        letterSpacing = p[Keys.LETTER_SPACING] ?: 0.14f,
+        letterSpacing = p[Keys.LETTER_SPACING] ?: 0.04f,
         paragraphSpacing = p[Keys.PARAGRAPH_SPACING] ?: 0.5f,
         progression = p[Keys.PROGRESSION]?.let { enumOrNull<ReadingProgression>(it) } ?: ReadingProgression.PAGINATED,
         textAlignment = p[Keys.TEXT_ALIGN]?.let { enumOrNull<TextAlignment>(it) } ?: TextAlignment.JUSTIFY,
@@ -132,7 +146,7 @@ class PreferencesRepositoryImpl @Inject constructor(
         publisherStyles = p[Keys.PUBLISHER_STYLES] ?: false,
         followSystemDarkTheme = p[Keys.FOLLOW_SYSTEM_DARK] ?: false,
         backgroundImagePath = p[Keys.BG_IMAGE] ?: "",
-        backgroundImageAlpha = p[Keys.BG_ALPHA] ?: 0.22f,
+        backgroundImageAlpha = p[Keys.BG_ALPHA] ?: 0.1f,
         libraryBackgroundMode = p[Keys.LIB_BG_MODE]?.let { enumOrNull<LibraryBackgroundMode>(it) }
             ?: LibraryBackgroundMode.THEME,
         libraryBackgroundColor = p[Keys.LIB_BG_COLOR] ?: 0xFFF4E8D1,
@@ -142,4 +156,8 @@ class PreferencesRepositoryImpl @Inject constructor(
 
     private inline fun <reified T : Enum<T>> enumOrNull(name: String): T? =
         runCatching { enumValueOf<T>(name) }.getOrNull()
+
+    private companion object {
+        const val PREFS_VERSION = 1
+    }
 }

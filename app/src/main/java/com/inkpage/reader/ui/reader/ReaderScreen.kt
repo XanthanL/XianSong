@@ -76,6 +76,7 @@ import coil.compose.AsyncImage
 import com.inkpage.reader.R
 import com.inkpage.reader.domain.model.Bookmark
 import com.inkpage.reader.domain.model.BookFormat
+import com.inkpage.reader.domain.model.ReaderPreferences
 import com.inkpage.reader.domain.model.TocEntry
 import com.inkpage.reader.ui.components.GlassSurface
 import com.inkpage.reader.ui.theme.Motion
@@ -224,13 +225,16 @@ fun ReaderScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // 自定义背景图：低透明度纹理叠加层，不拦截触摸
+                // 纹理层直接压在 WebView 上，会同时把正文往图片颜色上拉。
+                // 把浓度上限收到 0.3、默认 0.1：仍有纸纹，但不会把字色洗灰。
                 if (preferences.backgroundImagePath.isNotBlank()) {
                     AsyncImage(
                         model = File(preferences.backgroundImagePath),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alpha = preferences.backgroundImageAlpha,
+                        alpha = preferences.backgroundImageAlpha.coerceAtMost(
+                            ReaderPreferences.BG_ALPHA_MAX,
+                        ),
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

@@ -464,24 +464,37 @@ private suspend fun followTtsSentence(
     locator: Locator,
     scrollMode: Boolean,
 ) {
+    // 句子仍在舒适视区内就不动画面：逐句 go()/scrollBy() 会让正文一直追着朗读跑，
+    // 既是主要卡顿源，也让眼睛无法稳定停留在一行上。
+    val rect = readSentenceRect(epub, locator)
+    if (rect != null && rect.isComfortable(scrollMode)) return
     if (!scrollMode) {
         epub.go(locator, animated = true)
         return
     }
-    if (centerTtsSentence(epub, locator)) return
+    if (rect != null && centerSentence(epub, rect)) return
     epub.go(locator, animated = true)
     delay(CHAPTER_LOAD_DELAY_MS)
     centerTtsSentence(epub, locator)
 }
 
-/** 在当前章 DOM 中搜句首片段并把它平滑滚到屏幕中部；未找到返回 false。 */
+private data class SentenceRect(val top: Float, val bottom: Float, val viewport: Float) {
+    fun isComfortable(scrollMode: Boolean): Boolean {
+        // 滚动模式给工具栏和底部播放条留更多余量；翻页模式只避开真正出界
+        val topGuard = if (scrollMode) 0.18f else 0.08f
+        val bottomGuard = if (scrollMode) 0.80f else 0.92f
+        return top >= viewport * topGuard && bottom <= viewport * bottomGuard
+    }
+}
+
+/** 在当前章 DOM 中读取句首片段的位置，作为“是否已在舒适区”和滚动目标的依据。 */
 @OptIn(ExperimentalReadiumApi::class)
-private suspend fun centerTtsSentence(
+private suspend fun readSentenceRect(
     epub: EpubNavigatorFragment,
     locator: Locator,
-): Boolean {
+): SentenceRect? {
     val sentence = locator.text.highlight?.trim().orEmpty()
-    if (sentence.isEmpty()) return false
+    if (sentence.isEmpty()) return null
     // 句首片段作检索锚点：长句可能被行内标签拆到多个文本节点，短锚点命中率更高
     val needle = JSONObject.quote(sentence.take(16))
     val script = """
@@ -497,15 +510,44 @@ private suspend fun centerTtsSentence(
                     range.setStart(node, idx);
                     range.setEnd(node, Math.min(idx + needle.length, node.textContent.length));
                     var rect = range.getBoundingClientRect();
-                    var delta = rect.top + rect.height / 2 - window.innerHeight / 2;
-                    if (Math.abs(delta) > 4) window.scrollBy({ top: delta, left: 0, behavior: 'smooth' });
-                    return 'OK';
+                    return JSON.stringify({
+                        top: rect.top, bottom: rect.bottom, vh: window.innerHeight
+                    });
                 }
-                return 'NF';
-            } catch (e) { return 'NF'; }
+                return null;
+            } catch (e) { return null; }
         })();
     """.trimIndent()
-    return epub.evaluateJavascript(script) == "\"OK\""
+    val raw = epub.evaluateJavascript(script) ?: return null
+    if (raw == "null") return null
+    val json = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: return null
+    val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
+    return SentenceRect(
+        top = obj.optDouble("top", Double.NaN).toFloat(),
+        bottom = obj.optDouble("bottom", Double.NaN).toFloat(),
+        viewport = obj.optDouble("vh", Double.NaN).toFloat(),
+    ).takeIf { it.viewport > 0f && it.top.isFinite() && it.bottom.isFinite() }
+}
+
+/** 只在目标离开舒适区时平滑滚动一次，避免逐句连续动画。 */
+@OptIn(ExperimentalReadiumApi::class)
+private suspend fun centerSentence(epub: EpubNavigatorFragment, rect: SentenceRect): Boolean {
+    val delta = (rect.top + rect.bottom) / 2 - rect.viewport / 2
+    if (abs(delta) > 4) {
+        epub.evaluateJavascript(
+            "window.scrollBy({top: $delta, left: 0, behavior: 'smooth'});"
+        )
+    }
+    return true
+}
+
+@OptIn(ExperimentalReadiumApi::class)
+private suspend fun centerTtsSentence(
+    epub: EpubNavigatorFragment,
+    locator: Locator,
+): Boolean {
+    val rect = readSentenceRect(epub, locator) ?: return false
+    return centerSentence(epub, rect)
 }
 
 /**

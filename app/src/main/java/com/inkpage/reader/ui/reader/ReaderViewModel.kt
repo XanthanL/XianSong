@@ -443,10 +443,68 @@ class ReaderViewModel @Inject constructor(
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
 
-    private fun splitSentences(text: String): List<String> =
-        text.split(Regex("(?<=[。！？；.!?;])|\\n+"))
-            .map { it.trim() }
+    /**
+     * 按语义停顿切句：中文逗号/顿号/冒号也断句，长句不再整段塞给声学模型。
+     * 数字千分位、小数点、时间和英文缩写不当作边界，否则会把读音切碎。
+     */
+    private fun splitSentences(text: String): List<String> {
+        val pieces = text.lineSequence().flatMap { splitLine(it) }.toList()
+        val merged = mutableListOf<String>()
+        var pending = ""
+        for (raw in pieces) {
+            val piece = raw.trim()
+            if (piece.isEmpty()) continue
+            if (pending.isNotEmpty()) {
+                // 英文碎片之间补空格，中文直接相接
+                if (pending.last().isLetterOrDigit() && piece.first().isLetterOrDigit()) {
+                    pending += ' '
+                }
+                pending += piece
+                if (pending.length >= MIN_SENTENCE_CHARS) {
+                    merged += pending
+                    pending = ""
+                }
+            } else if (piece.length < MIN_SENTENCE_CHARS) {
+                pending = piece
+            } else {
+                merged += piece
+            }
+        }
+        if (pending.isNotEmpty()) {
+            if (merged.isEmpty()) merged += pending else merged[merged.lastIndex] += pending
+        }
+        return merged.flatMap { it.chunked(MAX_SENTENCE_CHARS) }
             .filter { it.length > 1 }
+    }
+
+    private fun splitLine(line: String): List<String> {
+        val out = mutableListOf<String>()
+        val sb = StringBuilder()
+        for (i in line.indices) {
+            val ch = line[i]
+            sb.append(ch)
+            val next = line.getOrNull(i + 1)
+            val boundary = when (ch) {
+                '。', '！', '？', '；', '：', '，', '、', '…', '!', '?' -> true
+                ',' -> next != null && i > 0 && !line[i - 1].isDigit() && !next.isDigit()
+                ':' -> next != null && i > 0 && !line[i - 1].isDigit() && !next.isDigit()
+                '.' -> next?.isWhitespace() == true && i > 0 &&
+                    !line[i - 1].isDigit() && !isAbbreviation(line, i)
+                else -> false
+            }
+            if (boundary) {
+                out += sb.toString()
+                sb.clear()
+            }
+        }
+        if (sb.isNotBlank()) out += sb.toString()
+        return out
+    }
+
+    private fun isAbbreviation(line: String, dotIndex: Int): Boolean {
+        val start = (dotIndex - 5).coerceAtLeast(0)
+        return ABBREVIATIONS.any { line.substring(start, dotIndex).endsWith(it, ignoreCase = true) }
+    }
 
     private fun parseLocator(json: String): Locator? =
         runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull()
@@ -467,6 +525,9 @@ class ReaderViewModel @Inject constructor(
     private companion object {
         /** 句定位的前后文字上下文长度 */
         const val CONTEXT_CHARS = 24
+        const val MIN_SENTENCE_CHARS = 3
+        const val MAX_SENTENCE_CHARS = 72
+        val ABBREVIATIONS = setOf("Mr", "Mrs", "Ms", "Dr", "Prof", "St", "vs", "etc", "e.g", "i.e")
         val WHITESPACE = Regex("\\s+")
     }
 }

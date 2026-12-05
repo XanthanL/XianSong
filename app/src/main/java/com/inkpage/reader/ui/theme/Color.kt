@@ -42,16 +42,21 @@ val DarkOutline = Color(0xFF90948C)
 data class ReadingColors(val background: Long, val text: Long)
 
 object ReadingThemes {
-    /** 亮色（纸白） */
-    val Light = ReadingColors(background = 0xFFFAF7F0, text = 0xFF2B2B26)
-    /** 暗色（夜间） */
-    val Dark = ReadingColors(background = 0xFF121212, text = 0xFFB8B6B0)
-    /** 护眼（羊皮纸） */
-    val Sepia = ReadingColors(background = 0xFFF4E8D1, text = 0xFF4A3B26)
-    /** 豆沙绿（护眼） */
-    val Green = ReadingColors(background = 0xFFCCE8CF, text = 0xFF23302A)
-    /** 雾紫（呼应紫云背景） */
-    val Purple = ReadingColors(background = 0xFFEFE8F4, text = 0xFF3D2E52)
+    /**
+     * 正文对比度统一压在 7.5~8.5:1（WCAG AAA 下限 7:1）：
+     * 高对比字在长时间阅读下更累眼，纯白/纯黑底也一样。
+     * 所有底色偏暖（R≥G≥B），减少蓝紫短波成分。
+     */
+    /** 纸白（暖白，不用纯白） */
+    val Light = ReadingColors(background = 0xFFF6F1E6, text = 0xFF4B463B)
+    /** 夜间（暖炭黑，不用纯黑） */
+    val Dark = ReadingColors(background = 0xFF1B1A17, text = 0xFFBDB6A8)
+    /** 羊皮纸 */
+    val Sepia = ReadingColors(background = 0xFFF3E9DA, text = 0xFF514234)
+    /** 豆沙绿 */
+    val Green = ReadingColors(background = 0xFFE1EADF, text = 0xFF3A483E)
+    /** 雾紫（去饱和，避免高亮紫底） */
+    val Purple = ReadingColors(background = 0xFFF1EBF3, text = 0xFF51435B)
 }
 
 // ---------- 书架纯色背景的渐变预设 ----------

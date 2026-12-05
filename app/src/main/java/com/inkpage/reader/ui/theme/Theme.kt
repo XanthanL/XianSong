@@ -3,12 +3,14 @@ package com.inkpage.reader.ui.theme
 import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import com.inkpage.reader.domain.model.ReaderTheme
 
@@ -75,6 +77,33 @@ private val DarkColorScheme = darkColorScheme(
     outline = DarkOutline,
 )
 
+/**
+ * 由正文底色/字色派生整套色阶：顶栏、卡片、播放条与正文同处一个色温，
+ * 不再为每套主题手抄十几个相近色值。派生比例都压得很低，避免控件“浮”起来。
+ */
+private fun readingColorScheme(colors: ReadingColors, dark: Boolean = false): ColorScheme {
+    val base = if (dark) DarkColorScheme else LightColorScheme
+    val bg = Color(colors.background)
+    val fg = Color(colors.text)
+    val towardLight = if (dark) 0.05f else 0.24f
+    return base.copy(
+        background = bg,
+        onBackground = fg,
+        surface = lerp(bg, Color.White, towardLight * 0.75f),
+        onSurface = fg,
+        surfaceVariant = lerp(bg, fg, 0.10f),
+        onSurfaceVariant = lerp(fg, bg, 0.32f),
+        outline = lerp(fg, bg, 0.48f),
+        surfaceContainerLowest = lerp(bg, Color.White, towardLight),
+        surfaceContainerLow = lerp(bg, Color.White, towardLight * 0.82f),
+        surfaceContainer = lerp(bg, Color.White, towardLight * 0.62f),
+        surfaceContainerHigh = lerp(bg, fg, 0.04f),
+        surfaceContainerHighest = lerp(bg, fg, 0.08f),
+        primaryContainer = lerp(bg, fg, 0.16f),
+        onPrimaryContainer = fg,
+    )
+}
+
 @Composable
 fun InkPageTheme(
     readerTheme: ReaderTheme? = null,
@@ -87,47 +116,13 @@ fun InkPageTheme(
         null -> darkTheme
         else -> false
     }
-    val colorScheme = when {
-        dark -> DarkColorScheme
-        // 护眼类主题需同步覆盖 surface 色阶（顶栏/卡片/底栏）与 primaryContainer（FAB），
-        // 否则这些组件仍用亮色盘的纯白/靛蓝，与背景色脱节
-        readerTheme == ReaderTheme.SEPIA -> LightColorScheme.copy(
-            background = Color(ReadingThemes.Sepia.background),
-            surface = Color(0xFFF9F0DD),
-            surfaceVariant = Color(0xFFEADCC2),
-            surfaceContainerLowest = Color(0xFFFCF6E8),
-            surfaceContainerLow = Color(0xFFF7EDD7),
-            surfaceContainer = Color(0xFFF1E4C9),
-            surfaceContainerHigh = Color(0xFFEBDBBC),
-            surfaceContainerHighest = Color(0xFFE5D3AF),
-            primaryContainer = Color(0xFFE6D3AE),
-            onPrimaryContainer = Color(0xFF4A3B26),
-        )
-        readerTheme == ReaderTheme.GREEN -> LightColorScheme.copy(
-            background = Color(ReadingThemes.Green.background),
-            surface = Color(0xFFD9EEDB),
-            surfaceVariant = Color(0xFFBEDCC2),
-            surfaceContainerLowest = Color(0xFFE3F2E4),
-            surfaceContainerLow = Color(0xFFD3EBD6),
-            surfaceContainer = Color(0xFFC6E3CA),
-            surfaceContainerHigh = Color(0xFFBADBBF),
-            surfaceContainerHighest = Color(0xFFAED3B4),
-            primaryContainer = Color(0xFFABD6B2),
-            onPrimaryContainer = Color(0xFF23302A),
-        )
-        readerTheme == ReaderTheme.PURPLE -> LightColorScheme.copy(
-            background = Color(ReadingThemes.Purple.background),
-            surface = Color(0xFFF5F0F9),
-            surfaceVariant = Color(0xFFE4D9ED),
-            surfaceContainerLowest = Color(0xFFFAF6FC),
-            surfaceContainerLow = Color(0xFFF2EBF7),
-            surfaceContainer = Color(0xFFEBE1F2),
-            surfaceContainerHigh = Color(0xFFE4D7ED),
-            surfaceContainerHighest = Color(0xFFDCCDE8),
-            primaryContainer = Color(0xFFDBCAE9),
-            onPrimaryContainer = Color(0xFF3D2E52),
-        )
-        else -> LightColorScheme
+    val colorScheme = when (readerTheme) {
+        ReaderTheme.DARK -> readingColorScheme(ReadingThemes.Dark, dark = true)
+        ReaderTheme.SEPIA -> readingColorScheme(ReadingThemes.Sepia)
+        ReaderTheme.GREEN -> readingColorScheme(ReadingThemes.Green)
+        ReaderTheme.PURPLE -> readingColorScheme(ReadingThemes.Purple)
+        ReaderTheme.LIGHT -> readingColorScheme(ReadingThemes.Light)
+        null -> if (dark) DarkColorScheme else LightColorScheme
     }
     MaterialTheme(
         colorScheme = colorScheme,

@@ -14,4 +14,7 @@ interface PreferencesRepository {
     suspend fun updateReaderPreferences(transform: (ReaderPreferences) -> ReaderPreferences)
 
     suspend fun updateTtsPreferences(transform: (TtsPreferences) -> TtsPreferences)
+
+    /** 一次性迁移旧版默认值；已由用户手动调过的值不动。 */
+    suspend fun migrate()
 }
